@@ -146,3 +146,12 @@ Quem pode propor: qualquer agente (via PR neste arquivo). Quem aceita: agente 01
 
 ### ADR-014 — Relatório PDF em container · `aceita`
 - **Decisão:** substituir detecção de Chrome/Edge do Windows por Chromium do container (Playwright/`@sparticuz/chromium` ou imagem com Chromium), executado no **worker**, não no `web`. Relatório gerado vira `Document(kind=report, origin=generated)`.
+
+### ADR-026 — Escopo reduzido: só ingestão, uso interno, Railway e login por e-mail/senha · `aceita` (2026-12-07, decisão da responsável)
+- **Contexto:** o sistema será de uso interno da Nett por enquanto; a análise por IA depende de custo e provedor ainda não aprovados (T-007/ADR-008).
+- **Decisão:**
+  1. **Sai do escopo** a análise por IA: extração de texto, `analysis.run`, quota de IA, relatório PDF, tela de revisão humana e métricas de consultores (T-109, T-301, T-302, T-303, T-306, T-405, T-407 → `suspensa`). O código já mesclado (motor `fit`, `HumanReview`) fica no repositório, sem uso na UI.
+  2. **Fica no escopo**: ingestão (PNCP, propostas abertas, enriquecimento, documentos), busca e listagem de oportunidades, preços, pipeline. A aderência por regras (T-305/T-216/T-217, sem IA e sem custo) é mantida provisoriamente até a responsável confirmar.
+  3. **Login**: substitui o Keycloak (ADR-005/005a) por e-mail + senha no Postgres (hash Argon2id/scrypt), reaproveitando sessões, `requireSession`, `requireCompanyAccess` e rate limit já existentes. Sem cadastro público: usuários criados por script/admin.
+  4. **Deploy**: Railway aprovado para staging/produção interna (P-05 resolvido para Railway; Keycloak hospedado dispensado). P-04 (provedor de IA) fica sem objeto até a IA voltar.
+- **Impacto:** T-007 deixa de bloquear o deploy; T-104 (tema Keycloak) perde uso; nova T-110 (login local) e T-504 (criação de usuários internos); E2E T-501 reduzido a login → radar → oportunidade → pipeline.
