@@ -2,6 +2,7 @@
  * Processo worker (ADR-002): conecta ao pg-boss, liga os handlers registrados, registra
  * agendamentos e encerra de forma graciosa em SIGTERM/SIGINT.
  */
+import { createHash } from 'node:crypto';
 import type { PgBoss } from 'pg-boss';
 import type { JobName } from '@/contracts/jobs';
 import { createBoss } from './boss';
@@ -28,7 +29,11 @@ export async function startWorker(
     await boss.stop({ graceful: false });
     throw new Error(`filas ausentes (${missing.join(', ')}): execute src/server/jobs/setup.ts com o papel migrator`);
   }
-  for (const sch of schedules) await boss.schedule(sch.name, sch.cron, sch.data, { tz: 'America/Sao_Paulo', key: stableKey(sch.data), singletonKey: stableKey(sch.data) });
+  // A chave do agendamento só aceita [A-Za-z0-9_./-]: usa o hash do payload (o JSON tem chaves e aspas).
+  for (const sch of schedules) {
+    const key = createHash('sha256').update(stableKey(sch.data)).digest('hex').slice(0, 32);
+    await boss.schedule(sch.name, sch.cron, sch.data, { tz: 'America/Sao_Paulo', key, singletonKey: stableKey(sch.data) });
+  }
   await reg.attach(boss, options);
   log('info', 'worker.started', { queues: reg.names(), schedules: schedules.map((s) => `${s.name} ${s.cron}`) });
   return {
