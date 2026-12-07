@@ -103,9 +103,35 @@ function assess(req: ExtractedRequirement, ctx: Ctx): Assessment {
     }
     case 'legal_qualification':
       return unverified('Documentos societários não são conferidos automaticamente', ctx);
-    case 'financial':
-      // Contracts v1 have no structured financial ratios (see handoff request).
-      return unverified(`${req.description}: indicadores contábeis não estruturados no cadastro da empresa`, ctx);
+    case 'financial': {
+      // Contratos 1.2.0: índices em CompanyCapability(kind=financial_capacity).financialIndicators; vale o exercício mais recente.
+      const fin = activeCaps(ctx, 'financial_capacity')
+        .filter((c) => c.financialIndicators)
+        .sort((a, b) => b.financialIndicators!.referenceDate.localeCompare(a.financialIndicators!.referenceDate))[0];
+      if (!fin) return missing(ctx, 'financial_capacity', 'Indicadores contábeis');
+      const ind = fin.financialIndicators!;
+      const ev = registry.fromCompany('capabilities', `${fin.name} (exercício ${ind.referenceDate})`, backedCap(fin));
+      const indicator = String(p.indicator);
+      if (indicator === 'BALANCE_SHEET') {
+        return { situation: bySource(backedCap(fin)), rationale: `Balanço do exercício encerrado em ${ind.referenceDate} cadastrado`, evidence: [ev] };
+      }
+      const min = Number(p.min);
+      let value: number | null = null;
+      let label = indicator;
+      if (indicator === 'EQUITY_PERCENT') {
+        if (ctx.estimatedValue === null || ind.netWorth === null) return unverified(`${req.description}: valor estimado ou patrimônio líquido ausente`, ctx);
+        value = (Number(ind.netWorth) / ctx.estimatedValue) * 100;
+        label = 'Patrimônio líquido / valor estimado (%)';
+      } else {
+        const field = ({ LG: 'generalLiquidity', LC: 'currentLiquidity', SG: 'generalSolvency' } as const)[indicator as 'LG' | 'LC' | 'SG'];
+        if (!field || ind[field] === null) return unverified(`${req.description}: indicador não cadastrado`, ctx);
+        value = Number(ind[field]);
+      }
+      const shown = value.toFixed(2).replace('.', ',');
+      if (!Number.isFinite(min)) return unverified(`${req.description}: mínimo exigido não identificado`, ctx);
+      if (value >= min) return { situation: bySource(backedCap(fin)), rationale: `${label} = ${shown} (mínimo ${min})`, evidence: [ev] };
+      return { situation: 'not_met', rationale: `${label} = ${shown}, abaixo do mínimo ${min}`, evidence: [ev] };
+    }
     case 'operational_capacity': {
       if (p.onsite) {
         const cover = activeCaps(ctx, 'geographic_coverage');

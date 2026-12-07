@@ -35,7 +35,7 @@
     "test:sources:live": "tsx --test src/server/sources/pncp/pncp.live.test.ts",
     "test:sources:integration": "tsx --test src/server/sources/sources.integration.test.ts",
     "test:analysis": "tsx --test \"src/server/analysis/**/*.test.ts\" \"src/server/matching/**/*.test.ts\"",
-    "test:analysis:integration": "tsx --test src/server/analysis/reviews/reviews.integration.ts src/server/matching/matching.integration.ts",
+    "test:analysis:integration": "tsx --test src/server/analysis/reviews/reviews.integration.ts src/server/matching/matching.integration.ts src/server/analysis/qualification.integration.ts",
     "test:ui": "tsx --test \"src/components/**/*.test.ts\"",
     "test:read": "tsx --test src/server/sources/read/read.test.ts",
     "test:read:integration": "tsx --test src/server/sources/read/read.integration.test.ts",

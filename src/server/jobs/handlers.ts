@@ -13,6 +13,10 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { schema } from '../db';
 import { fanOutProfile, refreshOpenOpportunities, scoreOpportunity } from '../matching';
 import { enqueueWith } from './enqueue';
+import { getStorage, type ObjectStorage } from '../storage';
+import { fetchDocument } from '../sources/documents/fetch';
+import { extractDocumentText } from '../analysis/extract';
+import { requestQualification, runQualification } from '../analysis/qualification-run';
 import { JobRegistry } from './registry';
 
 export type HandlerDeps = {
@@ -20,6 +24,8 @@ export type HandlerDeps = {
   boss: PgBoss;
   connectors?: ReadonlyMap<string, SyncableConnector>;
   limits?: Partial<SyncLimits>;
+  /** Padrão: S3 do ambiente (lido só quando um handler de documento roda). */
+  storage?: ObjectStorage;
 };
 
 export function defaultConnectors(): ReadonlyMap<string, SyncableConnector> {
@@ -33,6 +39,10 @@ export function defaultConnectors(): ReadonlyMap<string, SyncableConnector> {
 
 export function buildRegistry(deps: HandlerDeps): JobRegistry {
   const connectors = deps.connectors ?? defaultConnectors();
+  const db = () => drizzle(deps.pool, { schema, casing: 'snake_case' });
+  const storage = () => deps.storage ?? getStorage();
+  const askQualification = (opportunityId: string) =>
+    requestQualification({ db: db(), enqueue: (analysisId) => enqueueWith(deps.boss, 'analysis.run', { analysisId }) }, opportunityId);
   return new JobRegistry()
     .register('source.sync', async (payload) => {
       await syncSource({ pool: deps.pool, boss: deps.boss, connectors, limits: deps.limits }, payload);
@@ -48,7 +58,19 @@ export function buildRegistry(deps: HandlerDeps): JobRegistry {
     })
     // Agente 03 (T-305): uma nota por SearchProfile ativo; idempotente (mesmo hash/versão/perfil → não regrava).
     .register('match.score', async (payload) => {
-      await scoreOpportunity(drizzle(deps.pool, { schema, casing: 'snake_case' }), payload);
+      const run = await scoreOpportunity(db(), payload);
+      // ADR-026: com aderência gravada e edital já extraído, pede a habilitação por regras.
+      if (run.written > 0 || run.skipped > 0) await askQualification(payload.opportunityId);
+    })
+    // T-203 / T-302 / T-303 (ADR-026, sem IA): baixa → extrai texto → habilitação por regras.
+    .register('document.fetch', async ({ documentId }) => {
+      await fetchDocument({ db: db(), storage: storage(), enqueueExtract: (id) => enqueueWith(deps.boss, 'document.extract', { documentId: id }) }, documentId);
+    })
+    .register('document.extract', async ({ documentId }) => {
+      await extractDocumentText({ db: db(), storage: storage(), onExtracted: async (d) => d.opportunityId && askQualification(d.opportunityId) }, documentId);
+    })
+    .register('analysis.run', async ({ analysisId }) => {
+      await runQualification({ db: db(), storage: storage() }, analysisId);
     })
     // Agente 03 (contratos 1.4.0, ADR-025): só enfileiram match.score; quem pontua é o match.score.
     .register('match.refresh', async () => {

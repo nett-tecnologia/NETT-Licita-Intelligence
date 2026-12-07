@@ -155,3 +155,10 @@ Quem pode propor: qualquer agente (via PR neste arquivo). Quem aceita: agente 01
   3. **Login**: substitui o Keycloak (ADR-005/005a) por e-mail + senha no Postgres (hash Argon2id/scrypt), reaproveitando sessões, `requireSession`, `requireCompanyAccess` e rate limit já existentes. Sem cadastro público: usuários criados por script/admin.
   4. **Deploy**: Railway aprovado para staging/produção interna (P-05 resolvido para Railway; Keycloak hospedado dispensado). P-04 (provedor de IA) fica sem objeto até a IA voltar.
 - **Impacto:** T-007 deixa de bloquear o deploy; T-104 (tema Keycloak) perde uso; nova T-110 (login local) e T-504 (criação de usuários internos); E2E T-501 reduzido a login → radar → oportunidade → pipeline.
+
+### ADR-026a — Habilitação por regras volta ao escopo (sem IA) · `aceita` (2026-12-07, decisão da responsável)
+- **Contexto:** a responsável quer usar as certidões e o balanço da empresa para validar a aderência às licitações.
+- **Decisão:** reativar T-203 (download), T-302 (extração de texto) e T-303 **somente** com o motor `fit_assessment` em `local_rules` (nenhum LLM, nenhum custo). `qualification.ts` passa a comparar LG/LC/SG/PL% com `CompanyCapability.financialIndicators` (contratos 1.2.0).
+- **Fluxo:** `source.normalize` → `document.fetch` → `document.extract` → `analysis.run`; `match.score` também pede a análise quando há texto extraído. Um pedido por (oportunidade, empresa) na fila; entrada igual à última concluída é cancelada como `REPEATED`.
+- **Dados da empresa:** `npm run company:import` (manifesto JSON + PDFs). Manifesto e PDFs **nunca** vão para o Git; PDFs vão para o ObjectStorage privado da empresa.
+- **Continua fora:** LLM (T-007/P-04), quota de IA, relatório PDF, tela de revisão.

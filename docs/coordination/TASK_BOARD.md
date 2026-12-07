@@ -44,7 +44,7 @@ Cada tarefa fecha com PR + handoff. Critério de aceite verificado pelo agente 0
 | T-213 | 02 | Partição `proposals` do PNCP (propostas abertas), ADR-023 | T-202 | em andamento (contratos 1.5.0 `source.sync.feed`; orçamento de 10 min por execução) |
 | T-214 | 02 | Resultados homologados (`/itens/{n}/resultados`) → `OpportunityItem.awarded*`, alimenta `/prices` | T-202 | pronta (prioridade baixa) |
 | T-215 | 02 | Busca textual indexada (`opportunity_search` + pg_trgm), ADR-024 | T-204 | concluída (PR #25, tabela da ADR-024; deploy: db:migrate → jobs:setup → search:backfill) |
-| T-203 | `document.fetch` (download com limite de tamanho, MIME, sem SSRF) | T-106, T-202 | pronta |
+| T-203 | `document.fetch` (download com limite de tamanho, MIME, sem SSRF) | T-106, T-202 | em revisão (ADR-026: allowlist PNCP, redirecionamento reverificado, 50 MB, MIME pelo conteúdo) |
 | T-204 | Rotas `/api/v1/opportunities*`, `/sources`, `/prices` | T-103, T-202 | concluída (PR #19) |
 
 ## Fase 3 — IA e análise (agente 03)
@@ -52,8 +52,8 @@ Cada tarefa fecha com PR + handoff. Critério de aceite verificado pelo agente 0
 | ID | Tarefa | Depende de | Status |
 | --- | --- | --- | --- |
 | T-301 | Extrair `AnalysisEngine` de `src/lib/analysis.ts` (puro, sem store em memória) | T-003 | suspensa (ADR-026) |
-| T-302 | `document.extract` (texto por página no storage) | T-106, T-203 | suspensa (ADR-026) |
-| T-303 | `analysis.run` + cache por `inputHash` + rotas `/analyses` | T-105, T-302, T-007 (provedor; motor local liberado) | suspensa (ADR-026) |
+| T-302 | `document.extract` (texto por página no storage) | T-106, T-203 | em revisão (reativada pela ADR-026: extração sem IA, texto por página no storage) |
+| T-303 | `analysis.run` + cache por `inputHash` + rotas `/analyses` | T-105, T-302, T-007 (provedor; motor local liberado) | em revisão (ADR-026: só `local_rules`, sem LLM; disparada por match.score e document.extract) |
 | T-304 | `HumanReview` API + regras de `reviewStatus` | T-101, T-103 | concluída (PR #17); T-304b concluída (PR #21) |
 | T-305 | Aderência no servidor (`match.score`) a partir de `aderencia.ts` + capacidades — **reaproveitar `scoreCommercial` de `src/server/analysis/fit/commercial.ts`** (uma única nota comercial) | T-101, T-308 | concluída (PR #21) |
 | T-305b | 03 | Não persistir `MatchScore` com travas `no_term_match` ou `excluded_term` (e apagar linha antiga); gravar `primaryCategory` (1.4.0); handlers `match.refresh` e `match.profile` (ADR-025) | T-305, contratos 1.4.0 | concluída (PRs #24 e #27) |

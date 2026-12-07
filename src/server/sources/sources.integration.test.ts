@@ -365,8 +365,8 @@ test('falha de enriquecimento: grava a listagem (nada perdido), pausa enriquecim
 test('handler registrado: source.sync e source.normalize via JobRegistry', async () => {
   fake.pages = [[]];
   const reg = buildRegistry({ pool, boss, connectors: new Map([[KEY, fake]]) });
-  // match.* são do agente 03 (T-305, contratos 1.4.0) e também são registrados em buildRegistry.
-  assert.deepEqual(reg.names().sort(), ['match.profile', 'match.refresh', 'match.score', 'source.normalize', 'source.sync']);
+  // match.* (T-305) e a cadeia de documentos/habilitação sem IA (ADR-026) também são registrados em buildRegistry.
+  assert.deepEqual(reg.names().sort(), ['analysis.run', 'document.extract', 'document.fetch', 'match.profile', 'match.refresh', 'match.score', 'source.normalize', 'source.sync']);
   await reg.run('source.sync', { sourceKey: KEY, mode: 'incremental' }, { jobId: 'x', retryCount: 0, signal: new AbortController().signal });
   await assert.rejects(() => reg.run('source.normalize', { sourceRecordId: 'nao-uuid' }, { jobId: 'x', retryCount: 0, signal: new AbortController().signal }));
 });
