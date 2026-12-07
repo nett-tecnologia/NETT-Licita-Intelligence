@@ -41,6 +41,7 @@
     "test:read:integration": "tsx --test src/server/sources/read/read.integration.test.ts",
     "users": "tsx scripts/users/manage.ts",
     "company:import": "tsx scripts/company/import.ts",
+    "company:setup": "tsx scripts/company/setup.ts",
     "search:backfill": "tsx src/server/sources/read/backfill-search.ts"
   },
   "dependencies": {
