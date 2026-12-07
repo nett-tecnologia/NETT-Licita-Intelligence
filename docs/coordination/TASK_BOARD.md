@@ -1,6 +1,6 @@
 # TASK_BOARD.md — quadro de tarefas
 
-Status: `pronta` · `bloqueada` · `em andamento` · `em revisão` · `concluída`.
+Status: `pronta` · `bloqueada` · `suspensa` (fora do escopo, ADR-026) · `em andamento` · `em revisão` · `concluída`.
 Tag `[livre]` = sem dependência de contrato; pode começar antes da aprovação dos contratos v1.
 Cada tarefa fecha com PR + handoff. Critério de aceite verificado pelo agente 01 no código e nos testes.
 
@@ -15,7 +15,7 @@ Cada tarefa fecha com PR + handoff. Critério de aceite verificado pelo agente 0
 | T-004 | Rodar build/testes do snapshot e anexar resultado (P-01) | concluída (2026-11-15) | `npm test` exit 0 (59 unidade herdados, 16 rotas, CSS); `next build` ok — ver handoff T-107/T-108 |
 | T-005 | CI sob demanda (alto impacto + manual) + template de PR | concluída (PR #3) | `.github/workflows/ci.yml` |
 | T-006 | Aprovação humana: contratos v1 e ADRs | concluída (2026-11-13) | aprovação na conversa com a responsável |
-| T-007 | Aprovação humana: custos Railway/Keycloak (P-05) e provedor de IA (P-04) | bloqueada (humano) | — |
+| T-007 | Aprovação humana: custos Railway/Keycloak (P-05) e provedor de IA (P-04) | concluída em parte (ADR-026: Railway aprovado, Keycloak dispensado; IA suspensa) | decisão da responsável 2026-12-07 |
 
 ## Fase 1 — Fundação
 
@@ -29,7 +29,8 @@ Cada tarefa fecha com PR + handoff. Critério de aceite verificado pelo agente 0
 | T-106 | 02 | `ObjectStorage` S3 + URL assinada | T-102 | concluída (PR #8) | teste de integração com o S3 local (SeaweedFS) |
 | T-107 | 01 | Headers de segurança (CSP com nonce, HSTS), rate limit no Postgres (sessão/IP) | T-103 | concluída (PR #7) | teste de headers |
 | T-108 | 01 | `AuditEvent` + `recordAudit()` | T-101 | concluída (PR #7) | escrita append-only testada |
-| T-109 | 03 | Quota de IA por empresa (substitui `arremate.usos`) | T-101, T-007 | bloqueada | teste de limite e estorno |
+| T-109 | 03 | Quota de IA por empresa (substitui `arremate.usos`) | T-101, T-007 | suspensa (ADR-026) |
+| T-110 | 01 | Login e-mail + senha no Postgres (hash Argon2id/scrypt) substituindo Keycloak; reaproveita sessões, `requireSession`, `requireCompanyAccess`, rate limit; remove Keycloak do compose | T-103 | pronta (ADR-026) | teste de limite e estorno |
 
 ## Fase 2 — Fontes (agente 02)
 
@@ -50,15 +51,15 @@ Cada tarefa fecha com PR + handoff. Critério de aceite verificado pelo agente 0
 
 | ID | Tarefa | Depende de | Status |
 | --- | --- | --- | --- |
-| T-301 | Extrair `AnalysisEngine` de `src/lib/analysis.ts` (puro, sem store em memória) | T-003 | pronta [livre] |
-| T-302 | `document.extract` (texto por página no storage) | T-106, T-203 | bloqueada |
-| T-303 | `analysis.run` + cache por `inputHash` + rotas `/analyses` | T-105, T-302, T-007 (provedor; motor local liberado) | bloqueada |
+| T-301 | Extrair `AnalysisEngine` de `src/lib/analysis.ts` (puro, sem store em memória) | T-003 | suspensa (ADR-026) |
+| T-302 | `document.extract` (texto por página no storage) | T-106, T-203 | suspensa (ADR-026) |
+| T-303 | `analysis.run` + cache por `inputHash` + rotas `/analyses` | T-105, T-302, T-007 (provedor; motor local liberado) | suspensa (ADR-026) |
 | T-304 | `HumanReview` API + regras de `reviewStatus` | T-101, T-103 | concluída (PR #17); T-304b concluída (PR #21) |
 | T-305 | Aderência no servidor (`match.score`) a partir de `aderencia.ts` + capacidades — **reaproveitar `scoreCommercial` de `src/server/analysis/fit/commercial.ts`** (uma única nota comercial) | T-101, T-308 | concluída (PR #21) |
 | T-305b | 03 | Não persistir `MatchScore` com travas `no_term_match` ou `excluded_term` (e apagar linha antiga); gravar `primaryCategory` (1.4.0); handlers `match.refresh` e `match.profile` (ADR-025) | T-305, contratos 1.4.0 | concluída (PRs #24 e #27) |
 | T-216 | 03 | API de SearchProfile e CompanyCapability: GET/POST/PATCH em `/companies/{cid}/search-profiles` e `/capabilities`; enfileira `match.profile` | T-305 | em andamento (cobrir guarda "sem perfil ativo"; match.profile é o único gatilho de reprocesso) |
 | T-217 | 03 | `GET /companies/{cid}/radar` (Opportunity + MatchScore da empresa; filtros uf, modalidade, nota mínima, situação efetiva, prazo, categoria, q; ordenação por nota; cursor) | T-216, T-204 | bloqueada |
-| T-306 | Relatório PDF no worker (ADR-014) | T-105 | bloqueada |
+| T-306 | Relatório PDF no worker (ADR-014) | T-105 | suspensa (ADR-026) |
 | T-307 | Testes de prompt injection com PDFs adversariais | T-301 | concluída (PR #6) |
 | T-308 | Motor `fit_assessment`: aderência comercial × habilitação, evidências, parecer, comparação com `HumanReview`, backtest (`src/server/analysis/fit`) | T-003 | concluída (PR #6) |
 
@@ -70,14 +71,15 @@ Cada tarefa fecha com PR + handoff. Critério de aceite verificado pelo agente 0
 | T-402 | Teste que falha com cor fora da paleta (substitui/estende `scripts/audit-css.mjs`) | T-401 | concluída (PR #5) |
 | T-403 | Shell autenticado, seletor de empresa | T-103 | concluída (PR #11, mesclada em 2026-11-15) |
 | T-404 | Radar, oportunidade, preços consumindo `/api/v1` | T-204 (concluída), T-217, T-213 | bloqueada |
-| T-405 | Tela de revisão humana da análise | T-304 | pronta |
-| T-406 | Pipeline persistido (`OpportunityTracking`) + cofre de certidões | T-101, T-103 | pronta |
-| T-407 | `metrics.compute` + painel de consultores | T-406, T-304 | bloqueada |
+| T-405 | Tela de revisão humana da análise | T-304 | suspensa (ADR-026) |
+| T-406 | Pipeline persistido (`OpportunityTracking`) + cofre de certidões | T-101, T-110 | pronta |
+| T-407 | `metrics.compute` + painel de consultores | T-406, T-304 | suspensa (ADR-026) |
 
 ## Fase 5 — Integração (agente 01)
 
 | ID | Tarefa | Depende de | Status |
 | --- | --- | --- | --- |
-| T-501 | E2E Playwright: login → radar → análise → revisão → pipeline → métrica | F1–F4 | bloqueada |
+| T-501 | E2E Playwright: login → radar → oportunidade → pipeline (ADR-026) | T-110, T-404, T-406 | bloqueada |
 | T-502 | Remover rotas legadas, `localStorage`, Supabase e marca antiga | F4 | bloqueada |
-| T-503 | Deploy staging no Railway (após aprovação de custo) | T-007 | bloqueada |
+| T-503 | Deploy no Railway (web + worker + Postgres + bucket), uso interno | T-110 | pronta (ADR-026) |
+| T-504 | Script/admin para criar usuários internos e vínculo com empresa | T-110 | bloqueada |
