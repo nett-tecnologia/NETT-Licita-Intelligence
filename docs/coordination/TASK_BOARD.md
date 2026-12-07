@@ -72,7 +72,7 @@ Cada tarefa fecha com PR + handoff. Critério de aceite verificado pelo agente 0
 | T-403 | Shell autenticado, seletor de empresa | T-103 | concluída (PR #11, mesclada em 2026-11-15) |
 | T-404 | Radar, oportunidade, preços consumindo `/api/v1` | T-204 (concluída), T-217, T-213 | bloqueada |
 | T-405 | Tela de revisão humana da análise | T-304 | suspensa (ADR-026) |
-| T-406 | Pipeline persistido (`OpportunityTracking`) + cofre de certidões | T-101, T-110 | pronta |
+| T-406 | Pipeline persistido (`OpportunityTracking`) + cofre de certidões | T-101, T-110 | em andamento — cofre de certidões entregue (API `/companies/{id}/certificates` + tela Documentos com envio de PDF e índices); falta pipeline persistido |
 | T-407 | `metrics.compute` + painel de consultores | T-406, T-304 | suspensa (ADR-026) |
 
 ## Fase 5 — Integração (agente 01)
