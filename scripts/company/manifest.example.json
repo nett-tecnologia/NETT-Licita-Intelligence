@@ -1,0 +1,46 @@
+{
+  "company": {
+    "legalName": "EMPRESA EXEMPLO LTDA",
+    "tradeName": "EXEMPLO",
+    "cnpj": "00000000000191",
+    "size": "ME"
+  },
+  "documents": [
+    {
+      "file": "federal.pdf",
+      "title": "CND federal (Receita Federal/PGFN) — positiva com efeitos de negativa",
+      "category": "fiscal",
+      "issuer": "Receita Federal do Brasil / PGFN",
+      "issuedAt": "2026-11-17",
+      "validUntil": "2027-05-16"
+    },
+    {
+      "file": "fgts.pdf",
+      "title": "CRF — Certificado de Regularidade do FGTS",
+      "category": "fiscal",
+      "issuer": "Caixa Econômica Federal (FGTS)",
+      "issuedAt": "2026-11-17",
+      "validUntil": "2026-12-16"
+    },
+    {
+      "file": "balanco.pdf",
+      "title": "Balanço patrimonial 2025",
+      "category": "economica",
+      "issuer": "Escrituração Contábil Digital (Sped)",
+      "issuedAt": null,
+      "validUntil": null,
+      "ref": "balanco"
+    }
+  ],
+  "financial": {
+    "name": "Índices contábeis 2025",
+    "evidenceRef": "balanco",
+    "indicators": {
+      "referenceDate": "2025-12-31",
+      "currentLiquidity": "1.50",
+      "generalLiquidity": "1.20",
+      "generalSolvency": "1.80",
+      "netWorth": "100000.00"
+    }
+  }
+}
