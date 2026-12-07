@@ -39,15 +39,14 @@
     "test:ui": "tsx --test \"src/components/**/*.test.ts\"",
     "test:read": "tsx --test src/server/sources/read/read.test.ts",
     "test:read:integration": "tsx --test src/server/sources/read/read.integration.test.ts",
+    "users": "tsx scripts/users/manage.ts",
     "search:backfill": "tsx src/server/sources/read/backfill-search.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1169.0",
     "@aws-sdk/s3-request-presigner": "^3.1169.0",
     "drizzle-orm": "^0.45.3",
-    "jose": "^6.2.17",
     "next": "^15.5.25",
-    "openid-client": "^6.9.0",
     "pg": "^8.23.0",
     "pg-boss": "^12.38.2",
     "react": "^19.3.0",

@@ -9,8 +9,10 @@ import { rateLimitBuckets } from '../db/schema';
 export type RateLimitRule = { name: string; limit: number; windowSeconds: number };
 
 export const RULES = {
-  /** Login/callback por IP. */
+  /** Login por IP. */
   auth: { name: 'auth', limit: 20, windowSeconds: 60 },
+  /** Tentativas de login por conta (e-mail com hash), qualquer IP (ADR-026). */
+  authAccount: { name: 'auth_account', limit: 10, windowSeconds: 15 * 60 },
   /** API autenticada por sessão (ou IP quando sem sessão). */
   api: { name: 'api', limit: 300, windowSeconds: 60 },
 } satisfies Record<string, RateLimitRule>;

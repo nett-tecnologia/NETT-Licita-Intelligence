@@ -2,9 +2,9 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { Db } from '../db';
-import { companies, memberships, sessions, userAccounts } from '../db/schema';
+import { companies, memberships, sessions, userAccounts, userCredentials } from '../db/schema';
 import { SESSION_IDLE_S, SESSION_MAX_AGE_S } from './config';
-import type { LoginClaims } from './oidc';
+import { dummyHash, verifyPassword } from './password';
 import { AuthError } from './errors';
 
 export type RealmRole = 'nett_admin' | 'nett_consultant';
@@ -17,15 +17,23 @@ export type Session = {
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 
-/** Provisiona/atualiza o usuário pelo `sub` do Keycloak. Usuário desativado no app não entra. */
-export async function provisionUser(db: Db, claims: Pick<LoginClaims, 'sub' | 'email' | 'name'>) {
-  const [user] = await db
-    .insert(userAccounts)
-    .values({ keycloakSub: claims.sub, email: claims.email, name: claims.name })
-    .onConflictDoUpdate({ target: userAccounts.keycloakSub, set: { email: claims.email, name: claims.name } })
-    .returning();
-  if (!user.active) throw new AuthError('USER_INACTIVE', 403, 'Usuário desativado.');
-  return user;
+export const normalizeEmail = (email: string) => email.trim().toLowerCase();
+
+/**
+ * Login por e-mail e senha (ADR-026). Resposta única para e-mail inexistente, sem senha ou senha errada;
+ * o hash fictício mantém o tempo de resposta parecido. Usuário desativado no app não entra.
+ */
+export async function authenticateWithPassword(db: Db, email: string, password: string) {
+  const [row] = await db
+    .select({ u: userAccounts, hash: userCredentials.passwordHash })
+    .from(userCredentials)
+    .innerJoin(userAccounts, eq(userAccounts.id, userCredentials.userId))
+    .where(eq(userCredentials.loginEmail, normalizeEmail(email)))
+    .limit(1);
+  const ok = await verifyPassword(password, row?.hash ?? (await dummyHash()));
+  if (!row || !ok) throw new AuthError('INVALID_CREDENTIALS', 401, 'E-mail ou senha inválidos.');
+  if (!row.u.active) throw new AuthError('USER_INACTIVE', 403, 'Usuário desativado.');
+  return { ...row.u, realmRoles: [row.u.globalRole] as RealmRole[] };
 }
 
 export async function createSession(db: Db, userId: string, realmRoles: RealmRole[], now = new Date()) {

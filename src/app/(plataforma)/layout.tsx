@@ -9,7 +9,7 @@ import { listAccessibleCompanies } from '@/server/auth/session';
 import { getDb } from '@/server/db';
 
 /**
- * T-403 — shell autenticado. Sem sessão válida → login no Keycloak.
+ * T-403 — shell autenticado. Sem sessão válida → tela de login (ADR-026).
  * Empresas e papel vêm do servidor; o cliente recebe só o necessário para exibir.
  */
 export default async function PlataformaLayout({ children }: { children: React.ReactNode }) {

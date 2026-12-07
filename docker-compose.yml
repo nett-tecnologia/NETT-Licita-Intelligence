@@ -1,28 +1,9 @@
 # T-102 — infraestrutura LOCAL de desenvolvimento. Credenciais fictícias; nunca usar fora da máquina local.
-# Padrão: Keycloak + Object Storage S3 (SeaweedFS). Usa o seu PostgreSQL 16 já instalado.
+# Padrão: Object Storage S3 (SeaweedFS). Login é local (e-mail e senha, ADR-026). Usa o seu PostgreSQL 16 já instalado.
 # Sem Postgres local? `docker compose --profile postgres up -d` sobe um na porta 5432.
 name: nett-licita
 
 services:
-  keycloak:
-    image: quay.io/keycloak/keycloak:26.4.2
-    command: ["start-dev", "--import-realm", "--http-port=8180"]
-    environment:
-      KC_BOOTSTRAP_ADMIN_USERNAME: admin
-      KC_BOOTSTRAP_ADMIN_PASSWORD: admin_local
-      KC_HEALTH_ENABLED: "true"
-    ports: ["127.0.0.1:8180:8180", "127.0.0.1:9000:9000"]
-    volumes:
-      - ./docker/keycloak/realm-nett.json:/opt/keycloak/data/import/realm-nett.json:ro
-      # T-104: tema de login NETT (paleta oficial).
-      - ./docker/keycloak/themes/nett:/opt/keycloak/themes/nett:ro
-      - keycloak-data:/opt/keycloak/data
-    healthcheck:
-      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
-      interval: 5s
-      timeout: 5s
-      retries: 40
-
   storage:
     image: chrislusf/seaweedfs:3.97
     command: ["server", "-dir=/data", "-ip=storage", "-ip.bind=0.0.0.0", "-s3", "-s3.port=8333", "-s3.config=/etc/seaweedfs/s3.json"]
@@ -58,6 +39,5 @@ services:
       retries: 20
 
 volumes:
-  keycloak-data:
   storage-data:
   postgres-data:

@@ -1,6 +1,6 @@
 import { HttpError } from '../http/errors';
 
-export type AuthErrorCode = 'UNAUTHENTICATED' | 'FORBIDDEN' | 'USER_INACTIVE' | 'LOGIN_FAILED' | 'BAD_ORIGIN';
+export type AuthErrorCode = 'UNAUTHENTICATED' | 'FORBIDDEN' | 'USER_INACTIVE' | 'LOGIN_FAILED' | 'INVALID_CREDENTIALS' | 'BAD_ORIGIN';
 
 /** Erro de autenticação/autorização. É um HttpError: `withApi` o converte no status indicado. */
 export class AuthError extends HttpError {

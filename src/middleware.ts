@@ -30,21 +30,13 @@ export function buildCsp(nonce: string, opts: { dev: boolean; formActionOrigins:
   return csp.join('; ');
 }
 
-function issuerOrigin(): string[] {
-  try {
-    return process.env.KEYCLOAK_ISSUER ? [new URL(process.env.KEYCLOAK_ISSUER).origin] : [];
-  } catch {
-    return [];
-  }
-}
-
 export function middleware(request: NextRequest) {
   const nonce = btoa(crypto.randomUUID());
   const incoming = request.headers.get('x-request-id');
   const requestId = incoming && /^[a-zA-Z0-9-]{8,64}$/.test(incoming) ? incoming : crypto.randomUUID();
   const csp = buildCsp(nonce, {
     dev: process.env.NODE_ENV !== 'production',
-    formActionOrigins: issuerOrigin(),
+    formActionOrigins: [],
     legacyInline: LEGACY_INLINE.test(request.nextUrl.pathname),
   });
 

@@ -71,6 +71,13 @@
       "when": 1794854031552,
       "tag": "0009_drop_opportunity_expression_search",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796653202179,
+      "tag": "0010_local_password_login",
+      "breakpoints": true
     }
   ]
 }

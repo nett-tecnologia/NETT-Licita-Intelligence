@@ -8,7 +8,7 @@ import type { Db } from '../db';
 import * as s from '../db/schema';
 import { recordAudit, recordAuditSafe } from '../audit';
 import { authorizeCompany } from '../auth/guard';
-import { provisionUser } from '../auth/session';
+import { upsertUser } from '../auth/users';
 import { consumeRateLimit } from './rate-limit';
 
 const url = process.env.DATABASE_URL_TEST;
@@ -34,7 +34,8 @@ test('audit_events: grava, sanitiza e é somente inclusão', async () => {
 });
 
 test('authz negada gera evento authz.denied com motivo', async () => {
-  const u = await provisionUser(db, { sub: `audit-${run}`, email: 'a@x.test', name: 'A' });
+  const { userId } = await upsertUser(db, { email: `audit-${run}@x.test`, name: 'A', globalRole: 'nett_consultant', password: 'senha-de-teste-longa' });
+  const u = { id: userId, email: `audit-${run}@x.test`, name: 'A' };
   const session = { id: 'x', user: { id: u.id, email: u.email, name: u.name }, realmRoles: [], expiresAt: new Date() };
   await assert.rejects(authorizeCompany(db, session, '00000000-0000-4000-8000-000000000000', 'viewer'));
   await assert.rejects(authorizeCompany(db, session, 'lixo', 'viewer'));

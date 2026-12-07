@@ -4,7 +4,7 @@
  */
 import { z } from 'zod';
 
-export const CONTRACTS_VERSION = '1.5.0' as const;
+export const CONTRACTS_VERSION = '1.6.0' as const;
 
 export const uuid = z.uuid();
 export const isoDateTime = z.iso.datetime({ offset: true });

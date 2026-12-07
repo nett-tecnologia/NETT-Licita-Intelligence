@@ -88,12 +88,17 @@ export const companies = pgTable('companies', {
 
 export const userAccounts = pgTable('user_accounts', {
   id: id(),
-  keycloakSub: text('keycloak_sub').notNull().unique(),
+  /** Legado do Keycloak (ADR-026): opcional; contas novas não têm. */
+  keycloakSub: text('keycloak_sub').unique(),
   email: text('email').notNull(),
   name: text('name').notNull(),
   active: boolean('active').notNull().default(true),
+  /** Papel global (antes vinha do realm do Keycloak). */
+  globalRole: text('global_role').notNull().default('nett_consultant'),
   ...timestamps,
-});
+}, (t) => [
+  check('user_accounts_global_role', sql`${t.globalRole} in ('nett_admin', 'nett_consultant')`),
+]);
 
 export const memberships = pgTable('memberships', {
   userId: uuid('user_id').notNull().references(() => userAccounts.id, { onDelete: 'cascade' }),
@@ -418,6 +423,17 @@ export const sessions = pgTable('sessions', {
   expiresAt: tz('expires_at').notNull(),
   revokedAt: tz('revoked_at'),
 }, (t) => [index('sessions_user_idx').on(t.userId), check('sessions_token_hash', sql`${t.tokenHash} ~ '^[a-f0-9]{64}$'`)]);
+
+/**
+ * Credencial de login por senha (ADR-026). Suporte, não é entidade canônica: fica fora dos contratos
+ * para o hash nunca circular. `loginEmail` é o e-mail normalizado (minúsculas), único.
+ */
+export const userCredentials = pgTable('user_credentials', {
+  userId: uuid('user_id').primaryKey().references(() => userAccounts.id, { onDelete: 'cascade' }),
+  loginEmail: text('login_email').notNull().unique(),
+  passwordHash: text('password_hash').notNull(),
+  ...timestamps,
+}, (t) => [check('user_credentials_login_email_lower', sql`${t.loginEmail} = lower(${t.loginEmail})`)]);
 
 /* ------------------------------- auditoria ------------------------------- */
 

@@ -1,15 +1,15 @@
-/** Unidade (sem banco/Keycloak). Executar: npm run test:auth */
+/** Unidade (sem banco). Executar: npm run test:auth */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readAuthConfig } from './config';
 import { AuthError, unauthenticated } from './errors';
 import { HttpError, conflict, notFound, unprocessable } from '../http/errors';
-import { openFlow, sealFlow } from './flow';
+import { hashPassword, verifyPassword } from './password';
 import { withApi } from './next';
 import { safeReturnTo } from './return-to';
 
 const secret = 'x'.repeat(40);
-const env = { APP_URL: 'http://localhost:3000', KEYCLOAK_ISSUER: 'http://localhost:8180/realms/nett', KEYCLOAK_CLIENT_ID: 'c', KEYCLOAK_CLIENT_SECRET: 's', AUTH_SECRET: secret };
+const env = { APP_URL: 'http://localhost:3000', AUTH_SECRET: secret };
 
 test('returnTo só aceita caminho interno', () => {
   assert.equal(safeReturnTo('/radar?uf=RN'), '/radar?uf=RN');
@@ -18,13 +18,17 @@ test('returnTo só aceita caminho interno', () => {
   }
 });
 
-test('fluxo OIDC cifrado: ida e volta, adulteração e segredo errado', async () => {
-  const flow = { verifier: 'v', state: 's', nonce: 'n', returnTo: '/x' };
-  const token = await sealFlow(flow, secret);
-  assert.deepEqual(await openFlow(token, secret), flow);
-  assert.equal(await openFlow(token, 'y'.repeat(40)), null);
-  assert.equal(await openFlow(token.slice(0, -2) + (token.endsWith('A') ? 'BB' : 'AA'), secret), null);
-  assert.equal(await openFlow(undefined, secret), null);
+test('senha: scrypt com sal, verificação, limites e formato inválido', async () => {
+  const h1 = await hashPassword('correta-e-longa-1');
+  const h2 = await hashPassword('correta-e-longa-1');
+  assert.notEqual(h1, h2, 'sal aleatório');
+  assert.match(h1, /^scrypt\$32768\$8\$1\$[\w-]+\$[\w-]+$/);
+  assert.equal(await verifyPassword('correta-e-longa-1', h1), true);
+  assert.equal(await verifyPassword('correta-e-longa-2', h1), false);
+  assert.equal(await verifyPassword('correta-e-longa-1', 'bcrypt$x'), false);
+  assert.equal(await verifyPassword('correta-e-longa-1', 'scrypt$99999999$8$1$a$b'), false);
+  await assert.rejects(hashPassword('curta'), /entre 12/);
+  await assert.rejects(hashPassword('x'.repeat(257)), /entre 12/);
 });
 
 test('config: segredo curto e http em produção são rejeitados', () => {
@@ -32,7 +36,7 @@ test('config: segredo curto e http em produção são rejeitados', () => {
   assert.throws(() => readAuthConfig({ ...env, NODE_ENV: 'production' } as unknown as NodeJS.ProcessEnv), /https/);
   const cfg = readAuthConfig(env as unknown as NodeJS.ProcessEnv);
   assert.equal(cfg.secureCookies, false);
-  assert.equal(cfg.allowInsecureIssuer, true);
+  assert.equal(readAuthConfig({ ...env, APP_URL: 'https://licita.nett.test', NODE_ENV: 'production' } as unknown as NodeJS.ProcessEnv).secureCookies, true);
 });
 
 test('withApi: 401 sem sessão, 403 para origem estranha, 500 sem vazar detalhe', async () => {

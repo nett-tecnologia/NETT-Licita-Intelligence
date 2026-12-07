@@ -19,18 +19,19 @@ export const company = z.object({
 });
 export type Company = z.infer<typeof company>;
 
-/** Papéis globais vindos do Keycloak (realm roles). */
+/** Papéis globais (antes realm roles do Keycloak; desde 1.6.0 guardados em `UserAccount.globalRole`, ADR-026). */
 export const realmRole = z.enum(['nett_admin', 'nett_consultant']);
 /** Papéis por empresa, guardados no banco (Membership). */
 export const companyRole = z.enum(['company_admin', 'consultant', 'viewer']);
 
 export const userAccount = z.object({
   id: uuid,
-  /** `sub` do token Keycloak. Único. */
-  keycloakSub: z.string().min(1),
+  /** Legado do Keycloak: `sub` do token. Único quando presente; contas novas (ADR-026) não têm. */
+  keycloakSub: z.string().min(1).nullable(),
   email: z.email(),
   name: z.string(),
   active: z.boolean(),
+  globalRole: realmRole,
   ...timestamps,
 });
 export type UserAccount = z.infer<typeof userAccount>;

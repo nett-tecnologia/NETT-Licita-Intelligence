@@ -30,7 +30,7 @@ Cada tarefa fecha com PR + handoff. Critério de aceite verificado pelo agente 0
 | T-107 | 01 | Headers de segurança (CSP com nonce, HSTS), rate limit no Postgres (sessão/IP) | T-103 | concluída (PR #7) | teste de headers |
 | T-108 | 01 | `AuditEvent` + `recordAudit()` | T-101 | concluída (PR #7) | escrita append-only testada |
 | T-109 | 03 | Quota de IA por empresa (substitui `arremate.usos`) | T-101, T-007 | suspensa (ADR-026) |
-| T-110 | 01 | Login e-mail + senha no Postgres (hash Argon2id/scrypt) substituindo Keycloak; reaproveita sessões, `requireSession`, `requireCompanyAccess`, rate limit; remove Keycloak do compose | T-103 | pronta (ADR-026) | teste de limite e estorno |
+| T-110 | 01 | Login e-mail + senha no Postgres (hash Argon2id/scrypt) substituindo Keycloak; reaproveita sessões, `requireSession`, `requireCompanyAccess`, rate limit; remove Keycloak do compose | T-103 | em revisão (branch claude/eloquent-hopper-wgqblw; migration 0010, contratos 1.6.0) | teste de limite e estorno |
 
 ## Fase 2 — Fontes (agente 02)
 
@@ -82,4 +82,4 @@ Cada tarefa fecha com PR + handoff. Critério de aceite verificado pelo agente 0
 | T-501 | E2E Playwright: login → radar → oportunidade → pipeline (ADR-026) | T-110, T-404, T-406 | bloqueada |
 | T-502 | Remover rotas legadas, `localStorage`, Supabase e marca antiga | F4 | bloqueada |
 | T-503 | Deploy no Railway (web + worker + Postgres + bucket), uso interno | T-110 | pronta (ADR-026) |
-| T-504 | Script/admin para criar usuários internos e vínculo com empresa | T-110 | bloqueada |
+| T-504 | Script/admin para criar usuários internos e vínculo com empresa | T-110 | em revisão (`npm run users`, junto da T-110) |

@@ -68,7 +68,7 @@ jobs:
       - run: npm run test:unit
 
   banco:
-    name: Migrations, banco e autenticação (PostgreSQL 16 + Keycloak)
+    name: Migrations, banco e autenticação (PostgreSQL 16)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -107,19 +107,10 @@ jobs:
       - run: npm run test:sources:integration
       - run: npm run test:read:integration
       - run: npm run test:analysis:integration
-      - name: Keycloak local (realm de docker/keycloak)
-        run: |
-          docker run -d --name keycloak -p 8180:8180 -p 9000:9000 \
-            -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin_ci -e KC_HEALTH_ENABLED=true \
-            -v "$PWD/docker/keycloak/realm-nett.json:/opt/keycloak/data/import/realm-nett.json:ro" \
-            -v "$PWD/docker/keycloak/themes/nett:/opt/keycloak/themes/nett:ro" \
-            quay.io/keycloak/keycloak:26.4.2 start-dev --import-realm --http-port=8180
-          for i in $(seq 1 60); do curl -sf http://localhost:9000/health/ready >/dev/null && exit 0; sleep 3; done
-          docker logs keycloak | tail -50; exit 1
-      - name: Autenticação (Postgres + Keycloak)
+      - name: Autenticação (Postgres, login por senha)
         run: npm run test:auth:integration
         env:
-          KEYCLOAK_TEST: '1'
+          AUTH_SECRET: ci-secret-ci-secret-ci-secret-ci-secret
       - name: Schema sem migration pendente
         run: |
           npx drizzle-kit generate --name ci_check
