@@ -29,7 +29,7 @@ Cada tarefa fecha com PR + handoff. Critério de aceite verificado pelo agente 0
 | T-106 | 02 | `ObjectStorage` S3 + URL assinada | T-102 | concluída (PR #8) | teste de integração com o S3 local (SeaweedFS) |
 | T-107 | 01 | Headers de segurança (CSP com nonce, HSTS), rate limit no Postgres (sessão/IP) | T-103 | concluída (PR #7) | teste de headers |
 | T-108 | 01 | `AuditEvent` + `recordAudit()` | T-101 | concluída (PR #7) | escrita append-only testada |
-| T-109 | 03 | Quota de IA por empresa (substitui `arremate.usos`) | T-101, T-007 | suspensa (ADR-026) |
+| T-109 | 03 | Quota de IA por empresa (substitui `arremate.usos`) | T-101, T-007 | suspensa (ADR-026) | teste de limite e estorno |
 | T-110 | 01 | Login e-mail + senha no Postgres (hash Argon2id/scrypt) substituindo Keycloak; reaproveita sessões, `requireSession`, `requireCompanyAccess`, rate limit; remove Keycloak do compose | T-103 | em revisão (branch claude/eloquent-hopper-wgqblw; migration 0010, contratos 1.6.0) | teste de limite e estorno |
 
 ## Fase 2 — Fontes (agente 02)
