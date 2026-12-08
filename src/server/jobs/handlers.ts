@@ -8,6 +8,7 @@ import { JOB_DEFAULTS } from '@/contracts/jobs';
 import type { SyncableConnector } from '../sources/connector';
 import { markNormalizationError, normalizeSourceRecord } from '../sources/normalize-record';
 import { PncpConnector } from '../sources/pncp/connector';
+import { enrichSourceRecord, recordEnrichGaveUp } from '../sources/enrich';
 import { syncSource, type SyncLimits } from '../sources/sync';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { schema } from '../db';
@@ -46,6 +47,15 @@ export function buildRegistry(deps: HandlerDeps): JobRegistry {
   return new JobRegistry()
     .register('source.sync', async (payload) => {
       await syncSource({ pool: deps.pool, boss: deps.boss, connectors, limits: deps.limits }, payload);
+    })
+    // T-211 (ADR-021): retentativa do enriquecimento que falhou na fonte.
+    .register('source.enrich', async ({ sourceRecordId }, ctx) => {
+      try {
+        await enrichSourceRecord({ pool: deps.pool, boss: deps.boss, connectors }, sourceRecordId);
+      } catch (error) {
+        if (ctx.retryCount >= JOB_DEFAULTS.retryLimit) await recordEnrichGaveUp(deps.pool, sourceRecordId, error instanceof Error ? error.message : String(error));
+        throw error;
+      }
     })
     .register('source.normalize', async ({ sourceRecordId }, ctx) => {
       try {

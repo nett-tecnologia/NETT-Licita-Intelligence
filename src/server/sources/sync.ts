@@ -156,7 +156,7 @@ export async function syncSource(deps: SyncDeps, payload: JobPayload<'source.syn
         }
         const page = await connector.fetchPage(cursor);
         result.pages += 1;
-        const rows: Array<{ externalId: string; payload: unknown }> = [];
+        const rows: Array<{ externalId: string; payload: unknown; retryEnrich?: boolean }> = [];
         let parouNoMeio = false;
 
         for (const record of page.records) {
@@ -177,6 +177,7 @@ export async function syncSource(deps: SyncDeps, payload: JobPayload<'source.syn
           }
 
           let recordPayload = record.payload;
+          let retryEnrich = false;
           if (precisaEnriquecer && !enrichPaused) {
             if (budget <= 0) {
               parouNoMeio = true;
@@ -190,6 +191,7 @@ export async function syncSource(deps: SyncDeps, payload: JobPayload<'source.syn
             } catch (error) {
               result.enrichErrors += 1;
               enrichPaused = true;
+              retryEnrich = true;
               log('warn', 'source.enrich_failed', { sourceKey: source.key, externalId: record.externalId, error: error instanceof Error ? error.message : String(error) });
             }
           }
@@ -198,7 +200,7 @@ export async function syncSource(deps: SyncDeps, payload: JobPayload<'source.syn
             result.records += 1;
             continue;
           }
-          rows.push({ externalId: record.externalId, payload: recordPayload });
+          rows.push({ externalId: record.externalId, payload: recordPayload, retryEnrich });
         }
 
         // Grava a página e enfileira a normalização atomicamente.
@@ -216,6 +218,8 @@ export async function syncSource(deps: SyncDeps, payload: JobPayload<'source.syn
             if (inserted[0]) {
               result.newRecords += 1;
               await enqueueWith(deps.boss, 'source.normalize', { sourceRecordId: inserted[0].id }, { tx: client });
+              // ADR-021: falhou na fonte → fila própria retenta (sem esperar o registro ser relido).
+              if (r.retryEnrich) await enqueueWith(deps.boss, 'source.enrich', { sourceRecordId: inserted[0].id }, { tx: client });
             }
           }
           // Cursor: se a página foi interrompida ou é a última, fica nela (relida na próxima execução).

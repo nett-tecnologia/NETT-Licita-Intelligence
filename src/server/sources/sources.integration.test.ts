@@ -7,7 +7,7 @@
  */
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
-import { eq, sql } from 'drizzle-orm';
+import { desc, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import type { PgBoss } from 'pg-boss';
@@ -21,6 +21,7 @@ import fixturesReais from './pncp/__fixtures__/compras-reais.json';
 import { normalizePncp } from './pncp/normalize';
 import { opportunitySearchCondition } from './read/opportunities';
 import { buildSearchText } from './read/search-index';
+import { enrichSourceRecord } from './enrich';
 import { ensureSource, payloadHash as payloadHashOf, syncSource } from './sync';
 
 const appUrl = process.env.DATABASE_URL_TEST;
@@ -118,7 +119,7 @@ before(async () => {
 });
 
 after(async () => {
-  for (const q of ['source.normalize', 'document.fetch', 'match.score'] as const) await boss.deleteQueuedJobs(q);
+  for (const q of ['source.normalize', 'source.enrich', 'document.fetch', 'match.score'] as const) await boss.deleteQueuedJobs(q);
   await boss.stop({ graceful: false });
   // Ordem pelas FKs: perfil → empresa → usuário. Roda mesmo se algum teste falhou.
   if (criados.profileId) await db().delete(s.searchProfiles).where(eq(s.searchProfiles.id, criados.profileId));
@@ -355,12 +356,36 @@ test('falha de enriquecimento: grava a listagem (nada perdido), pausa enriquecim
   assert.equal(r.status, 'partial');
   assert.equal(r.enrichErrors, 1);
   assert.equal(r.newRecords, 1);
+  // T-211: a falha enfileira source.enrich para a versão só com listagem.
+  const pendentes = await boss.findJobs<{ sourceRecordId: string }>('source.enrich', { queued: true });
+  const [ver] = await db().select().from(s.sourceRecords).where(eq(s.sourceRecords.externalId, novo.externalId)).orderBy(desc(s.sourceRecords.fetchedAt)).limit(1);
+  assert.ok(pendentes.some((j) => j.data.sourceRecordId === ver!.id), 'source.enrich enfileirado');
+  // Fonte ainda fora: o job falha (pg-boss retenta).
+  await assert.rejects(enrichSourceRecord(deps(), ver!.id));
   // Próxima execução com a fonte de volta: o mesmo registro é enriquecido.
   fake.enrichFails = false;
   fake.enrich = async (p: unknown) => ({ ...fx[0], compra: (p as { compra: unknown }).compra });
   const r2 = await syncSource(deps(), { sourceKey: KEY, mode: 'incremental' });
   assert.equal(r2.enriched, 1);
   assert.equal(r2.newRecords, 1);
+  // A retentativa da fila agora vê que já existe versão enriquecida mais nova: não duplica.
+  assert.equal(await enrichSourceRecord(deps(), ver!.id), 'already_enriched');
+  await boss.deleteQueuedJobs('source.enrich');
+});
+
+test('T-211: source.enrich grava nova versão enriquecida e enfileira normalize', async () => {
+  const seq = base + 951;
+  const ctl = `${fx[0].compra.numeroControlePNCP.slice(0, 17)}${String(seq).padStart(6, '0')}/2026`;
+  const novo = { ...listagem(fx[0], { numeroControlePNCP: ctl, sequencialCompra: seq }), externalId: ctl };
+  const src = await ensureSource(pool, fake);
+  const [rec] = await db().insert(s.sourceRecords).values({ sourceId: src.id, externalId: novo.externalId, payload: novo.payload, payloadHash: payloadHashOf(novo.payload) }).returning({ id: s.sourceRecords.id });
+  fake.enrich = async (p: unknown) => ({ ...fx[0], compra: (p as { compra: unknown }).compra });
+  assert.equal(await enrichSourceRecord(deps(), rec!.id), 'enriched');
+  const versoes = await db().select().from(s.sourceRecords).where(eq(s.sourceRecords.externalId, novo.externalId));
+  assert.equal(versoes.length, 2);
+  assert.ok(versoes.some((v) => Array.isArray((v.payload as { itens?: unknown }).itens)));
+  assert.equal(await enrichSourceRecord(deps(), rec!.id), 'already_enriched', 'idempotente');
+  await drainNormalize();
 });
 
 test('T-213: feed proposals usa cursor próprio (v2), não mexe no de updates e recomeça ao fim da varredura', async () => {
@@ -395,7 +420,7 @@ test('handler registrado: source.sync e source.normalize via JobRegistry', async
   fake.pages = [[]];
   const reg = buildRegistry({ pool, boss, connectors: new Map([[KEY, fake]]) });
   // match.* (T-305) e a cadeia de documentos/habilitação sem IA (ADR-026) também são registrados em buildRegistry.
-  assert.deepEqual(reg.names().sort(), ['analysis.run', 'document.extract', 'document.fetch', 'match.profile', 'match.refresh', 'match.score', 'source.normalize', 'source.sync']);
+  assert.deepEqual(reg.names().sort(), ['analysis.run', 'document.extract', 'document.fetch', 'match.profile', 'match.refresh', 'match.score', 'source.enrich', 'source.normalize', 'source.sync']);
   await reg.run('source.sync', { sourceKey: KEY, mode: 'incremental' }, { jobId: 'x', retryCount: 0, signal: new AbortController().signal });
   await assert.rejects(() => reg.run('source.normalize', { sourceRecordId: 'nao-uuid' }, { jobId: 'x', retryCount: 0, signal: new AbortController().signal }));
 });
