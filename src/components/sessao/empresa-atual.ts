@@ -10,7 +10,7 @@ import { safeReturnTo } from '@/server/auth/return-to';
 export const COOKIE_EMPRESA = 'nett_empresa';
 export const COOKIE_EMPRESA_MAX_AGE_S = 30 * 24 * 60 * 60;
 
-export type EmpresaAcessivel = { id: string; legalName: string; role: CompanyRole };
+export type EmpresaAcessivel = { id: string; legalName: string; role: CompanyRole; serviceModel?: 'consulting' | 'self_service' };
 
 /** Empresa ativa: a do cookie, se acessível; senão a primeira em ordem alfabética; senão null. */
 export function escolherEmpresa(empresas: readonly EmpresaAcessivel[], idCookie: string | undefined | null): EmpresaAcessivel | null {

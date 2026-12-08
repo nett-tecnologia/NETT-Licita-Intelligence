@@ -127,7 +127,7 @@ if (missing.length === 0) {
 /* ------------------------------------------------------------------ */
 /* T-402 — Paleta NETT (CONTRACTS.md §6, ADR-009)                       */
 /* ------------------------------------------------------------------ */
-const PALETA = ['#050505', '#0D0D0D', '#111111', '#C9A227', '#F0D375', '#8A6D1A', '#ECECEC', '#AFAFAF'];
+const PALETA = ['#FFFFFF', '#F7F7F8', '#EFF0F3', '#8A6D1A', '#6B5210', '#E2D5AE', '#18181B', '#52525B'];
 
 /**
  * Pendências conhecidas FORA da área do agente 04 (ver handoff
@@ -136,8 +136,6 @@ const PALETA = ['#050505', '#0D0D0D', '#111111', '#C9A227', '#F0D375', '#8A6D1A'
  * arquivo listado ficar limpo (para a entrada ser removida).
  */
 const PENDENCIAS_FORA_DA_AREA = new Map([
-  ['src/app/api/jobs/[id]/report.html/route.ts', 'agente 03 (rota legada do relatório)'],
-  ['src/lib/report/document.ts', 'agente 03 (relatório PDF/HTML)'],
 ]);
 
 /** Valores internos do Tailwind v4, não escolhidos pela interface. */

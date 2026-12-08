@@ -8,6 +8,7 @@ import { normalizar } from '@/lib/plataforma/texto';
 import { CartaoOportunidade } from './cartao-oportunidade';
 import { useRadar } from './use-radar';
 import { useWorkspace } from './workspace-provider';
+import { SeletorCliente } from '@/components/sessao/seletor-cliente';
 import { Aviso, botaoFantasma, botaoSecundario, ErroCarregamento, LinhasEsqueleto, PageHeader, Vazio } from './ui';
 
 type FiltroFaixa = 'todas' | 'alta' | 'media+';
@@ -62,6 +63,7 @@ export function RadarView() {
 
   return (
     <>
+      <div className="mb-4 flex justify-end"><SeletorCliente rotulo="Pesquisando para" /></div>
       <PageHeader
         eyebrow="PNCP · propostas abertas"
         titulo="Radar de editais"

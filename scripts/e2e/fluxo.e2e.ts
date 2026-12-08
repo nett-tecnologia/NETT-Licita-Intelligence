@@ -1,5 +1,6 @@
 /**
- * E2E (T-501): login → radar → oportunidade → pipeline, no navegador, contra o banco de teste.
+ * E2E (T-501 + multi-tenant): analista faz login → radar → oportunidade → pipeline; depois o usuário do cliente
+ * da consultoria vê a licitação no pipeline dele, sem acesso ao Radar (tela e API). Contra o banco de teste.
  * Sobe `next dev` com DATABASE_URL = DATABASE_URL_TEST (ou reaproveita E2E_BASE_URL) e semeia
  * empresa, usuário, perfil, oportunidade e nota de aderência fictícios.
  *
@@ -27,14 +28,17 @@ const db = drizzle(pool, { schema: s, casing: 'snake_case' }) as unknown as Db;
 const run = Date.now().toString().slice(-8);
 const cnpjOrgao = `9${run}00000`.slice(0, 14);
 const email = `e2e-${run}@nett.test`;
+const emailCliente = `e2e-cli-${run}@nett.test`;
 const senha = randomBytes(12).toString('base64url');
 const objeto = `Licença de software de gestão E2E ${run}`;
 const close = new Date(Date.now() + 10 * 86_400_000);
 
 async function semear() {
-  const [{ id: companyId }] = (await db.insert(s.companies).values({ legalName: `E2E ${run}`, cnpj: `8${run}00000`.slice(0, 14), size: 'ME' }).returning({ id: s.companies.id })) as [{ id: string }];
+  const [{ id: companyId }] = (await db.insert(s.companies).values({ legalName: `E2E ${run}`, cnpj: `8${run}00000`.slice(0, 14), size: 'ME', serviceModel: 'consulting' }).returning({ id: s.companies.id })) as [{ id: string }];
   const user = await upsertUser(db, { email, name: 'E2E', globalRole: 'nett_consultant', password: senha });
   await grantMembership(db, user.userId, companyId, 'consultant');
+  const cliente = await upsertUser(db, { email: emailCliente, name: 'Cliente E2E', globalRole: 'client', password: senha });
+  await grantMembership(db, cliente.userId, companyId, 'viewer');
   const [{ id: src }] = (await db.insert(s.sources).values({ key: `e2e_${run}`, name: 'PNCP', kind: 'api', rateLimit: { requestsPerMinute: 30, maxConcurrency: 3 } }).returning({ id: s.sources.id })) as [{ id: string }];
   const [{ id: opp }] = (await db.insert(s.opportunities).values({
     canonicalKey: `pncp:${cnpjOrgao}-2026-1`, primarySourceId: src, title: 'Pregão Eletrônico 1/2026', objectDescription: objeto,
@@ -96,7 +100,26 @@ async function main() {
       await page.getByText(objeto).first().waitFor();
       const [t] = await db.select().from(s.opportunityTrackings).where(inArray(s.opportunityTrackings.opportunityId, [semente.opp]));
       assert.equal(t?.companyId, semente.companyId, 'acompanhamento persistido');
-      console.log('  ✓ pipeline persistido no banco');
+      assert.equal(t?.origin, 'radar', 'origem registrada');
+      console.log('  ✓ pipeline persistido no banco (origem radar)');
+
+      const ctx = await browser.newContext();
+      const cli = await ctx.newPage();
+      cli.setDefaultTimeout(60_000);
+      await cli.goto(`${BASE}/login`);
+      await cli.fill('input[name=email]', emailCliente);
+      await cli.fill('input[name=password]', senha);
+      await cli.click('button[type=submit]');
+      await cli.waitForURL((u) => !u.pathname.startsWith('/login'));
+      await cli.goto(`${BASE}/radar`);
+      await cli.waitForURL((u) => u.pathname === '/');
+      const api = await cli.request.get(`${BASE}/api/v1/companies/${semente.companyId}/radar`);
+      assert.equal(api.status(), 403, 'cliente da consultoria não usa a API do radar');
+      console.log('  ✓ cliente sem acesso ao Radar (tela e API)');
+      await cli.goto(`${BASE}/pipeline`);
+      await cli.getByText(objeto).first().waitFor();
+      console.log('  ✓ cliente vê a licitação no próprio pipeline');
+      await ctx.close();
     } catch (e) {
       await page.screenshot({ path: 'test-output/e2e-falha.png', fullPage: true }).catch(() => {});
       throw e;

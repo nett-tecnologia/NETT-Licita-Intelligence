@@ -6,6 +6,7 @@ import { IconCheckCircle, IconRadar, IconRefresh, IconX } from '@/components/ico
 import { MODALIDADES } from '@/lib/pncp/modalidades';
 import type { Perfil } from '@/lib/plataforma/workspace';
 import { useWorkspace } from './workspace-provider';
+import { SeletorCliente } from '@/components/sessao/seletor-cliente';
 import { botaoPrimario, botaoSecundario, LinhasEsqueleto, PageHeader, Painel } from './ui';
 
 const UFS = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'];
@@ -100,6 +101,8 @@ export function PerfilView() {
   if (!pronto) return <LinhasEsqueleto linhas={3} altura="h-48" />;
 
   return (
+    <>
+    <div className="mb-4 flex justify-end"><SeletorCliente /></div>
     <form
       onSubmit={(event) => {
         event.preventDefault();
@@ -235,5 +238,6 @@ export function PerfilView() {
       </div>
 
     </form>
+    </>
   );
 }

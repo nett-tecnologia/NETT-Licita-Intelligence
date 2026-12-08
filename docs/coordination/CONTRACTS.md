@@ -1,6 +1,7 @@
 # CONTRACTS.md — contratos entre módulos
 
-- Versão: **1.7.0** · Status: **aprovado** (1.0.0 pela responsável humana em 2026-11-13; 1.1.0 e 1.2.0 são aditivas e decididas pelo agente 01, ADR-017)
+- Versão: **1.8.0** · Status: **aprovado** (1.0.0 pela responsável humana em 2026-11-13; 1.1.0 e 1.2.0 são aditivas e decididas pelo agente 01, ADR-017)
+- 1.8.0 (aditiva, ADR-027): `companies` ganha cadastro de cliente e `serviceModel` (`consulting` | `self_service`); `userAccounts.permissions` (`finance`, `users`); rastreabilidade no pipeline (`addedByUserId`, `origin`, `searchProfileId`, `matchScoreAtAdd`, `searchSnapshot`); `searchProfiles` ganha `segments`, `cnaeCodes`, `cities`; novas entidades `commercialTerms`, `monthlyFees`, `commissions`, `commissionAdjustments` (`src/contracts/consultancy.ts`); rotas `/api/v1/consultancy/*` e `/api/v1/companies/{cid}/{activity,indicators,users}`; paleta clara (§6).
 - 1.7.0 (aditiva): filtro `canonicalKey` em `GET /opportunities`; DTOs de `GET /companies/{cid}/radar` (`radarQuery`, `radarItem`, `radarPage`) e do pipeline (`trackingView`, `trackingCreate`, `trackingPatch`) em `src/contracts/api`.
 - 1.6.0: `UserAccount.keycloakSub` passa a ser opcional e ganha `globalRole` (`nett_admin`|`nett_consultant`); login por e-mail e senha (ADR-026). Senha fica na tabela de suporte `user_credentials`, fora dos contratos.
 - 1.5.0: `source.sync` ganha `feed` opcional (`updates`|`proposals`; ausente = `updates`), ADR-023.
@@ -165,15 +166,17 @@ export function enqueue<N extends JobName>(name: N, payload: JobPayload<N>): Pro
 
 Somente estas 8 cores. Proibido hex/rgb/hsl fora desta lista em CSS, TSX, SVG, gráficos, PDFs e e-mails. Opacidade sobre essas cores é permitida (`/ 0.x`).
 
-| Token Tailwind (`@theme`) | Hex | Uso | Contraste sobre `#050505` |
-| --- | --- | --- | --- |
-| `--color-nett-black` | `#050505` | fundo da aplicação | — |
-| `--color-nett-surface` | `#0D0D0D` | cartões, painéis | — |
-| `--color-nett-raised` | `#111111` | elementos elevados, inputs | — |
-| `--color-nett-gold` | `#C9A227` | ação primária, destaque, foco | 8.43 : 1 |
-| `--color-nett-gold-light` | `#F0D375` | hover, estado crítico/alerta (com ícone + texto) | 13.86 : 1 |
-| `--color-nett-gold-dark` | `#8A6D1A` | bordas, divisores, decorativo | 4.16 : 1 — **não usar para texto < 18,66 px bold / 24 px** |
-| `--color-nett-text` | `#ECECEC` | texto principal | 17.25 : 1 |
-| `--color-nett-text-muted` | `#AFAFAF` | texto secundário | 9.29 : 1 |
+Tema claro (1.8.0). Os nomes dos tokens foram mantidos para não reescrever componentes; o significado é o do uso.
+
+| Token Tailwind (`@theme`) | Hex | Uso |
+| --- | --- | --- |
+| `--color-nett-black` | `#FFFFFF` | fundo da aplicação, campos |
+| `--color-nett-surface` | `#F7F7F8` | cartões, painéis |
+| `--color-nett-raised` | `#EFF0F3` | elementos elevados, hover |
+| `--color-nett-gold` | `#8A6D1A` | ação primária, destaque, foco (5.0 : 1 sobre branco) |
+| `--color-nett-gold-light` | `#6B5210` | texto dourado, estado crítico (7.4 : 1) |
+| `--color-nett-gold-dark` | `#E2D5AE` | bordas e fundos decorativos — **não usar para texto** |
+| `--color-nett-text` | `#18181B` | texto principal (17 : 1) |
+| `--color-nett-text-muted` | `#52525B` | texto secundário (7.7 : 1) |
 
 Estados (erro/alerta/sucesso) não ganham cores novas: usam ícone + rótulo textual + peso/borda (ADR-009). Gráficos: tons de dourado + padrões/rotulagem direta. O tema de login do Keycloak deve seguir a mesma paleta (T-104).

@@ -401,7 +401,7 @@ function Histograma({ stats }: { stats: EstatisticaPrecos }) {
   return (
     <div className="relative">
       <svg viewBox={`0 0 ${largura} ${altura}`} className="h-auto w-full" role="img" aria-label={`Histograma de ${stats.amostras} preços vencedores, mediana ${brl(stats.mediana)}`}>
-        <line x1={margem.esq} x2={largura - margem.dir} y1={altura - margem.base} y2={altura - margem.base} stroke="#8A6D1A" />
+        <line x1={margem.esq} x2={largura - margem.dir} y1={altura - margem.base} y2={altura - margem.base} stroke="#E2D5AE" />
         {stats.faixas.map((faixa, indice) => {
           const h = (faixa.quantidade / maior) * areaA;
           const x = margem.esq + indice * passo + gap / 2;
@@ -415,13 +415,13 @@ function Histograma({ stats }: { stats: EstatisticaPrecos }) {
               {faixa.quantidade > 0 ? (
                 <path
                   d={`M${x},${altura - margem.base} V${y + r} Q${x},${y} ${x + r},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${altura - margem.base} Z`}
-                  fill={ativo === indice ? '#F0D375' : '#C9A227'}
+                  fill={ativo === indice ? '#6B5210' : '#8A6D1A'}
                 />
               ) : null}
             </g>
           );
         })}
-        <line x1={xMediana} x2={xMediana} y1={margem.topo - 6} y2={altura - margem.base} stroke="#ECECEC" strokeWidth={1.5} strokeDasharray="4 3" />
+        <line x1={xMediana} x2={xMediana} y1={margem.topo - 6} y2={altura - margem.base} stroke="#18181B" strokeWidth={1.5} strokeDasharray="4 3" />
         <text x={xMediana} y={margem.topo - 8} textAnchor={xMediana > largura * 0.8 ? 'end' : 'middle'} className="fill-nett-text text-[11px] font-medium">
           mediana {brl(stats.mediana)}
         </text>

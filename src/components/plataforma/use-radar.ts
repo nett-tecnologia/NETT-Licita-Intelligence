@@ -6,6 +6,7 @@ import { aderenciaDe, oportunidadeDe } from '@/lib/plataforma/api-map';
 import type { Aderencia } from '@/lib/plataforma/aderencia';
 import type { OportunidadeRadar } from '@/lib/pncp/radar';
 import { useWorkspace } from './workspace-provider';
+import { useAcesso } from '@/components/sessao/sessao-provider';
 
 export type ItemRadar = OportunidadeRadar & {
   aderencia: Aderencia;
@@ -33,8 +34,16 @@ export function useRadar() {
   const [itensApi, setItensApi] = useState<RadarItem[]>([]);
   const [recarga, setRecarga] = useState(0);
 
+  const { usaRadar } = useAcesso();
+
   useEffect(() => {
     if (!pronto) return;
+    if (!usaRadar) {
+      // Cliente da consultoria: o Radar é interno; nada a buscar.
+      setItensApi([]);
+      setEstado({ fase: 'pronto', resposta: { fonte: 'base', oportunidades: [], avisos: [] }, buscadoEm: Date.now() });
+      return;
+    }
     if (!companyId) {
       setEstado({ fase: 'erro', mensagem: 'Nenhuma empresa selecionada.', dica: 'Peça acesso a um administrador Nett.' });
       return;
@@ -68,7 +77,7 @@ export function useRadar() {
       }
     })();
     return () => controle.abort();
-  }, [pronto, companyId, perfilId, recarga]);
+  }, [pronto, companyId, perfilId, recarga, usaRadar]);
 
   const itens = useMemo<ItemRadar[]>(
     () =>

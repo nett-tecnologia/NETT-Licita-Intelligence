@@ -26,6 +26,7 @@ import {
 import { ListaEventos } from './agenda-view';
 import { rotaOportunidade, ValorEstimado } from './cartao-oportunidade';
 import { useRadar } from './use-radar';
+import { useAcesso } from '@/components/sessao/sessao-provider';
 import { useWorkspace } from './workspace-provider';
 import { ChipPrazo, Kpi, NotaAderencia, Painel } from './ui';
 
@@ -39,6 +40,7 @@ function saudacao(): string {
 export function PainelView() {
   const { ws, pronto } = useWorkspace();
   const { estado, itens } = useRadar();
+  const { usaRadar } = useAcesso();
   const router = useRouter();
 
   const ativos = ws.pipeline.filter((card) => ETAPAS_ATIVAS.includes(card.etapa));
@@ -92,7 +94,7 @@ export function PainelView() {
         <div className="grid-bg pointer-events-none absolute inset-0 opacity-[0.07] invert" />
         <div
           className="pointer-events-none absolute -right-24 -top-24 size-80 rounded-full opacity-40 blur-3xl"
-          style={{ background: 'radial-gradient(closest-side, #C9A227, transparent)' }}
+          style={{ background: 'radial-gradient(closest-side, #8A6D1A, transparent)' }}
         />
         <div className="relative flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
           <div>
@@ -101,7 +103,9 @@ export function PainelView() {
             </p>
             <h1 className="mt-1 text-2xl font-semibold sm:text-3xl">{saudacao()}! Este é o seu painel de licitações.</h1>
             <p className="mt-2 max-w-xl text-sm leading-relaxed text-nett-text-muted">
-              {estado.fase === 'pronto'
+              {!usaRadar
+                ? `A consultoria acompanha ${ativos.length} licitação(ões) ativas no seu pipeline.`
+                : estado.fase === 'pronto'
                 ? `O radar encontrou ${altas.length} edital(is) com alta aderência ao seu perfil entre ${itens.length} oportunidades abertas no PNCP.`
                 : estado.fase === 'carregando'
                   ? 'Varrendo o PNCP pelas oportunidades abertas para o seu perfil…'
@@ -109,9 +113,15 @@ export function PainelView() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Link href="/radar" className="inline-flex items-center gap-2 rounded-xl bg-nett-surface px-4 py-2.5 text-sm font-medium text-nett-text transition hover:bg-nett-gold/10">
-              <IconRadar size={16} /> Abrir radar
-            </Link>
+            {usaRadar ? (
+              <Link href="/radar" className="inline-flex items-center gap-2 rounded-xl bg-nett-surface px-4 py-2.5 text-sm font-medium text-nett-text transition hover:bg-nett-gold/10">
+                <IconRadar size={16} /> Abrir radar
+              </Link>
+            ) : (
+              <Link href="/indicadores" className="inline-flex items-center gap-2 rounded-xl bg-nett-surface px-4 py-2.5 text-sm font-medium text-nett-text transition hover:bg-nett-gold/10">
+                <IconChart size={16} /> Ver indicadores
+              </Link>
+            )}
             <Link href="/pipeline" className="inline-flex items-center gap-2 rounded-xl bg-nett-text/10 px-4 py-2.5 text-sm font-medium text-nett-text ring-1 ring-nett-text/15 transition hover:bg-nett-text/15">
               <IconSparkles size={16} /> Abrir pipeline
             </Link>
@@ -120,13 +130,13 @@ export function PainelView() {
       </section>
 
       <div className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi
+        {usaRadar ? <Kpi
           href="/radar"
           rotulo="Editais aderentes"
           valor={estado.fase === 'pronto' ? altas.length : estado.fase === 'carregando' ? <span className="skeleton inline-block h-7 w-10 rounded-md align-middle" /> : '—'}
           detalhe="nota ≥ 70 · propostas abertas"
           icone={<IconTarget size={18} />}
-        />
+        /> : <Kpi href="/pipeline" rotulo="Licitações acompanhadas" valor={pronto ? ws.pipeline.length : '—'} detalhe={`${ativos.length} em andamento`} icone={<IconTarget size={18} />} />}
         <Kpi href="/pipeline" rotulo="Valor em disputa" valor={pronto ? brlCompacto(valorEmDisputa(ws.pipeline)) : '—'} detalhe={`${ativos.length} licitação(ões) no pipeline`} icone={<IconKanban size={18} />} tom="accent" />
         <Kpi
           href="/documentos"
@@ -147,7 +157,29 @@ export function PainelView() {
       </div>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.5fr_1fr]">
-        <Painel
+        {!usaRadar ? (
+          <Painel titulo="No seu pipeline" semPadding acao={<Link href="/pipeline" className="inline-flex items-center gap-1 text-xs font-medium text-nett-gold-light">Abrir <IconArrowRight size={13} /></Link>}>
+            {!pronto ? (
+              <div className="space-y-2 p-4">{Array.from({ length: 4 }, (_, i) => <div key={i} className="skeleton h-14 rounded-xl" />)}</div>
+            ) : ativos.length === 0 ? (
+              <p className="p-5 text-sm text-nett-text-muted">Nenhuma licitação em andamento. A consultoria adiciona aqui as oportunidades aprovadas para a sua empresa.</p>
+            ) : (
+              <ul className="divide-y divide-nett-text-muted/10">
+                {ativos.slice(0, 6).map((card) => (
+                  <li key={card.id}>
+                    <Link href="/pipeline" className="flex items-center gap-4 px-5 py-3.5 transition hover:bg-nett-black">
+                      <span className="min-w-0 flex-1">
+                        <span className="line-clamp-1 text-sm font-medium text-nett-text">{card.oportunidade.objeto}</span>
+                        <span className="mt-0.5 block truncate text-xs text-nett-text-muted">{tituloProprio(card.oportunidade.orgao)} · {ETAPAS.find((e) => e.id === card.etapa)?.label}</span>
+                      </span>
+                      <ChipPrazo iso={card.oportunidade.encerramentoPropostas} />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Painel>
+        ) : <Painel
           titulo="Melhores oportunidades agora"
           semPadding
           acao={
@@ -187,7 +219,7 @@ export function PainelView() {
               ))}
             </ul>
           )}
-        </Painel>
+        </Painel>}
 
         <Painel titulo={`Atenção${alertas.length ? ` (${alertas.length})` : ''}`} semPadding>
           {alertas.length === 0 ? (
@@ -244,7 +276,7 @@ export function PainelView() {
       </div>
 
       {/* Fluxo do produto — orienta quem chega pela primeira vez */}
-      <section className="mt-8 grid gap-3 md:grid-cols-4">
+      <section className={`mt-8 grid gap-3 md:grid-cols-4 ${usaRadar ? '' : 'hidden'}`}>
         {[
           { icone: <IconRadar size={18} />, titulo: '1. Encontrar', texto: 'O radar varre o PNCP e pontua cada edital pelo seu perfil.', href: '/radar' },
           { icone: <IconSparkles size={18} />, titulo: '2. Entender', texto: 'Aderência ao perfil, habilitação e prazos em cada oportunidade.', href: '/radar' },

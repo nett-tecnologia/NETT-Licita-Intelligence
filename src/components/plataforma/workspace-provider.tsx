@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { SearchProfile } from '@/contracts';
 import type { TrackingView } from '@/contracts/api';
-import { useSessao } from '@/components/sessao/sessao-provider';
+import { useAcesso, useSessao } from '@/components/sessao/sessao-provider';
 import { cardDe, chaveDoId, documentoDe, perfilDe, STAGE_DE, type CertificadoApi } from '@/lib/plataforma/api-map';
 import type { Oportunidade } from '@/lib/pncp/types';
 import type { CardPipeline, Documento, EtapaId, Perfil, Workspace } from '@/lib/plataforma/workspace';
@@ -56,6 +56,8 @@ const decimal = (n: number | null) => (n === null ? null : n.toFixed(2));
  */
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const { empresaAtual } = useSessao();
+  // Cliente da consultoria não acessa perfis de busca (parâmetros internos do Radar).
+  const { usaRadar } = useAcesso();
   const companyId = empresaAtual?.id ?? null;
   const [ws, setWs] = useState<Workspace>(VAZIO);
   const [pronto, setPronto] = useState(false);
@@ -75,7 +77,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     (async () => {
       try {
         const [perfis, trackings, certs] = await Promise.all([
-          api<{ items: SearchProfile[] }>(`${base}/search-profiles?active=true&limit=50`),
+          usaRadar ? api<{ items: SearchProfile[] }>(`${base}/search-profiles?active=true&limit=50`) : Promise.resolve({ items: [] as SearchProfile[] }),
           api<{ items: TrackingView[] }>(`${base}/trackings`),
           api<{ data: CertificadoApi[] }>(`${base}/certificates`),
         ]);
@@ -100,7 +102,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     return () => {
       vivo = false;
     };
-  }, [base, empresaAtual, versao]);
+  }, [base, empresaAtual, versao, usaRadar]);
 
   const recarregar = useCallback(() => setVersao((v) => v + 1), []);
 
@@ -145,7 +147,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           const stage = STAGE_DE[etapa];
           const t = await api<TrackingView>(`${base}/trackings`, {
             method: 'POST',
-            body: JSON.stringify({ canonicalKey: chaveDoId(op.id), stage: ['triage', 'analysis', 'documentation'].includes(stage) ? stage : 'triage' }),
+            // Rastreabilidade: inclusão a partir do Radar registra o perfil de busca usado (o servidor grava nota e parâmetros).
+            body: JSON.stringify({
+              canonicalKey: chaveDoId(op.id),
+              stage: ['triage', 'analysis', 'documentation'].includes(stage) ? stage : 'triage',
+              ...(perfilId ? { origin: 'radar', searchProfileId: perfilId } : { origin: 'manual' }),
+            }),
           });
           trackingIds.current.set(op.id, t.id);
         }),

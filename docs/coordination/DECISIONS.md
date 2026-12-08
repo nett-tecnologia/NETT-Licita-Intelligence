@@ -162,3 +162,15 @@ Quem pode propor: qualquer agente (via PR neste arquivo). Quem aceita: agente 01
 - **Fluxo:** `source.normalize` → `document.fetch` → `document.extract` → `analysis.run`; `match.score` também pede a análise quando há texto extraído. Um pedido por (oportunidade, empresa) na fila; entrada igual à última concluída é cancelada como `REPEATED`.
 - **Dados da empresa:** `npm run company:import` (manifesto JSON + PDFs). Manifesto e PDFs **nunca** vão para o Git; PDFs vão para o ObjectStorage privado da empresa.
 - **Continua fora:** LLM (T-007/P-04), quota de IA, relatório PDF, tela de revisão.
+
+### ADR-027 — Consultoria multi-tenant: dois ambientes, financeiro e comissões · `aceita` (2026-12-08, decisão da responsável)
+- **Ambientes:** consultoria (admin `nett_admin`, gestor `nett_manager` com permissões `finance`/`users`, analista `nett_consultant` restrito aos clientes vinculados) e cliente (`client`, papel na empresa `viewer` ou `company_admin`).
+- **`companies.serviceModel`:** `consulting` = cliente da consultoria: só leitura, sem Radar, perfis de busca ou dados internos; vê o próprio pipeline, documentos, indicadores e histórico. `self_service` = empresa que contratou só a plataforma: mantém a experiência completa (Radar incluso) restrita à própria empresa. Empresas existentes migraram como `self_service` (0013).
+- **Isolamento:** feito no backend (`authorizeCompany`, `opportunityScopeFor`, `requireInternal`, `requirePermission`) em toda rota, com negações auditadas e testes de isolamento. **RLS no Postgres não foi ativado** nesta etapa: a aplicação usa uma única role de banco; RLS fica como passo futuro de defesa em profundidade.
+- **Condição comercial:** versões com vigência (`validFrom`/`validTo`); nova versão encerra a anterior no dia anterior; nada é pré-preenchido. Sem condição → sem mensalidade e sem comissão.
+- **Mensalidade:** gerada por competência a partir da condição vigente, sem duplicar. Situação efetiva: `paid`/`cancelled` como gravadas; `overdue` se vencimento < hoje; `pending` se vence em até 7 dias; senão `upcoming`. Datas em America/Sao_Paulo. **Inadimplência %** = valor atrasado ÷ valor já vencido no período.
+- **Comissão:** calculada com a condição vigente na data da vitória (percentual sobre valor ganho ou estimado, fixo, ou ambos), aritmética decimal exata (4 casas). Recalculada se o valor-base muda; revertida se o resultado deixa de ser `won` e restaurada se volta; recebidas não mudam. Ajustes em `commission_adjustments` (append-only).
+- **Taxa de sucesso** = ganhas ÷ (ganhas + perdidas); em andamento, desistências e descartes fora do denominador.
+- **Auditoria:** cadastro, condições, mensalidades, comissões, usuários e pipeline gravam antes/depois em `audit_events` (append-only). O cliente vê só eventos operacionais, sem metadados.
+- **Fora:** gateway de pagamento/emissão de boletos e notas, RLS.
+

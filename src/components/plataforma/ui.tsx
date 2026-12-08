@@ -13,7 +13,7 @@ export function PageHeader({
   titulo: string;
   descricao?: React.ReactNode;
   acoes?: React.ReactNode;
-  eyebrow?: string;
+  eyebrow?: React.ReactNode;
 }) {
   return (
     <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -30,12 +30,14 @@ export function PageHeader({
 export function Painel({
   titulo,
   acao,
+  descricao,
   children,
   className = '',
   semPadding = false,
 }: {
   titulo?: React.ReactNode;
   acao?: React.ReactNode;
+  descricao?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
   semPadding?: boolean;
@@ -48,6 +50,7 @@ export function Painel({
           {acao}
         </div>
       ) : null}
+      {descricao ? <p className="border-b border-nett-text-muted/10 px-5 py-2.5 text-xs text-nett-text-muted">{descricao}</p> : null}
       <div className={semPadding ? '' : 'p-5'}>{children}</div>
     </section>
   );
@@ -96,9 +99,9 @@ export function Kpi({
 }
 
 const FAIXA_CORES: Record<Aderencia['faixa'], { anel: string; texto: string; fundo: string }> = {
-  alta: { anel: '#F0D375', texto: 'text-nett-gold-light', fundo: 'bg-nett-gold/20' },
-  media: { anel: '#C9A227', texto: 'text-nett-gold-light', fundo: 'bg-nett-gold-dark/30' },
-  baixa: { anel: '#8A6D1A', texto: 'text-nett-text-muted', fundo: 'bg-nett-raised' },
+  alta: { anel: '#6B5210', texto: 'text-nett-gold-light', fundo: 'bg-nett-gold/20' },
+  media: { anel: '#8A6D1A', texto: 'text-nett-gold-light', fundo: 'bg-nett-gold-dark/30' },
+  baixa: { anel: '#E2D5AE', texto: 'text-nett-text-muted', fundo: 'bg-nett-raised' },
 };
 
 /** Anel com a nota de aderência (0–100). */
@@ -114,7 +117,7 @@ export function NotaAderencia({ aderencia, tamanho = 48 }: { aderencia: Aderenci
       aria-label={`Aderência ${aderencia.nota} de 100`}
     >
       <svg width={tamanho} height={tamanho} className="-rotate-90">
-        <circle cx={tamanho / 2} cy={tamanho / 2} r={raio} fill="none" stroke="#111111" strokeWidth={4} />
+        <circle cx={tamanho / 2} cy={tamanho / 2} r={raio} fill="none" stroke="#EFF0F3" strokeWidth={4} />
         <circle
           cx={tamanho / 2}
           cy={tamanho / 2}

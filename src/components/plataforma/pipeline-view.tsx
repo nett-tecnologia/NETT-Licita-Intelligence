@@ -8,10 +8,12 @@ import { palavrasChave } from '@/lib/plataforma/texto';
 import { ETAPAS, ETAPAS_ATIVAS, valorEmDisputa, type CardPipeline, type EtapaId } from '@/lib/plataforma/workspace';
 import { rotaOportunidade } from './cartao-oportunidade';
 import { useWorkspace } from './workspace-provider';
+import { useAcesso } from '@/components/sessao/sessao-provider';
 import { botaoPrimario, botaoSecundario, ChipPrazo, Kpi, LinhasEsqueleto, PageHeader, Vazio } from './ui';
 
 export function PipelineView() {
   const { ws, pronto, moverCard } = useWorkspace();
+  const { edita, usaRadar } = useAcesso();
   const [arrastando, setArrastando] = useState<string | null>(null);
   const [sobre, setSobre] = useState<EtapaId | null>(null);
   const [aberto, setAberto] = useState<string | null>(null);
@@ -35,13 +37,13 @@ export function PipelineView() {
       <PageHeader
         eyebrow="Operação"
         titulo="Pipeline de licitações"
-        descricao="Da triagem ao resultado: arraste os cards entre as etapas ou abra um card para registrar proposta, notas e resultado."
+        descricao={edita ? 'Da triagem ao resultado: arraste os cards entre as etapas ou abra um card para registrar proposta, notas e resultado.' : 'Licitações que a consultoria está acompanhando para a sua empresa, da triagem ao resultado.'}
         acoes={
-          <>
+          usaRadar ? (
             <Link href="/radar" className={botaoPrimario}>
               <IconRadar size={16} /> Buscar no radar
             </Link>
-          </>
+          ) : null
         }
       />
 
@@ -101,7 +103,7 @@ export function PipelineView() {
                       onDrop={(event) => {
                         event.preventDefault();
                         const id = event.dataTransfer.getData('text/plain');
-                        if (id) moverCard(id, etapa.id);
+                        if (id && edita) moverCard(id, etapa.id);
                         setSobre(null);
                         setArrastando(null);
                       }}
@@ -125,6 +127,7 @@ export function PipelineView() {
                           <CardKanban
                             key={card.id}
                             card={card}
+                            podeArrastar={edita}
                             arrastando={arrastando === card.id}
                             onDragStart={() => setArrastando(card.id)}
                             onDragEnd={() => {
@@ -160,19 +163,21 @@ function CardKanban({
   onDragStart,
   onDragEnd,
   onAbrir,
+  podeArrastar = true,
 }: {
   card: CardPipeline;
   arrastando: boolean;
   onDragStart: () => void;
   onDragEnd: () => void;
   onAbrir: () => void;
+  podeArrastar?: boolean;
 }) {
   const op = card.oportunidade;
   const valor = card.valorProposta ?? op.valorEstimado;
   return (
     <button
       type="button"
-      draggable
+      draggable={podeArrastar}
       onDragStart={(event) => {
         event.dataTransfer.setData('text/plain', card.id);
         event.dataTransfer.effectAllowed = 'move';
@@ -215,6 +220,7 @@ function CardKanban({
 
 function DetalheCard({ card, onFechar }: { card: CardPipeline; onFechar: () => void }) {
   const { moverCard, atualizarCard, removerDoPipeline } = useWorkspace();
+  const { edita, usaRadar } = useAcesso();
   const op = card.oportunidade;
   const [notas, setNotas] = useState(card.notas);
   const [proposta, setProposta] = useState(card.valorProposta?.toString() ?? '');
@@ -251,7 +257,7 @@ function DetalheCard({ card, onFechar }: { card: CardPipeline; onFechar: () => v
           </button>
         </div>
 
-        <div className="flex-1 space-y-5 overflow-y-auto p-5">
+        <fieldset disabled={!edita} className="flex-1 space-y-5 overflow-y-auto p-5 disabled:[&_input]:opacity-70 disabled:[&_select]:opacity-70 disabled:[&_textarea]:opacity-70">
           <dl className="grid grid-cols-2 gap-4 text-sm">
             <div>
               <dt className="text-xs text-nett-text-muted">Valor estimado</dt>
@@ -345,24 +351,21 @@ function DetalheCard({ card, onFechar }: { card: CardPipeline; onFechar: () => v
           </label>
 
           <div className="grid gap-2 sm:grid-cols-2">
-            <Link href={`/radar/${op.cnpj}/${op.ano}/${op.sequencial}`} className={botaoPrimario}>
+            <Link href={rotaOportunidade(op)} className={botaoPrimario}>
               <IconSparkles size={16} /> Ver oportunidade
             </Link>
             <Link href={`/precos?q=${encodeURIComponent(termo)}`} className={botaoSecundario}>
               <IconChart size={16} /> Preços similares
             </Link>
-            <Link href={rotaOportunidade(op)} className={botaoSecundario}>
-              Ver oportunidade
-            </Link>
             <a href={op.linkPncp} target="_blank" rel="noreferrer" className={botaoSecundario}>
               <IconExternal size={15} /> Abrir no PNCP
             </a>
           </div>
-        </div>
+        </fieldset>
 
         <div className="flex items-center justify-between border-t border-nett-text-muted/10 p-4">
           <p className="text-xs text-nett-text-muted">Atualizado em {dataHora(card.atualizadoEm)}</p>
-          <button
+          {edita ? <button
             type="button"
             onClick={() => {
               removerDoPipeline(card.id);
@@ -371,7 +374,7 @@ function DetalheCard({ card, onFechar }: { card: CardPipeline; onFechar: () => v
             className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm text-nett-text hover:bg-nett-text/5"
           >
             <IconTrash size={15} /> Remover
-          </button>
+          </button> : null}
         </div>
       </div>
     </div>

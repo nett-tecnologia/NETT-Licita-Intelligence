@@ -82,4 +82,5 @@ Cada tarefa fecha com PR + handoff. Critério de aceite verificado pelo agente 0
 | T-501 | E2E Playwright: login → radar → oportunidade → pipeline (ADR-026) | T-110, T-404, T-406 | concluída (branch claude/eloquent-hopper-wgqblw, aguarda merge) |
 | T-502 | Remover rotas legadas, `localStorage`, Supabase e marca antiga | F4 | concluída (branch claude/eloquent-hopper-wgqblw, aguarda merge) |
 | T-503 | Deploy no Railway (web + worker + Postgres + bucket), uso interno | T-110 | concluída (2026-12-07): projeto Railway `nett-licita-intelligence` (web + worker + Postgres + bucket `documentos`), branch claude/eloquent-hopper-wgqblw; trocar para `main` após o merge |
+| T-505 | Consultoria multi-tenant: clientes, usuários/papéis, condições, mensalidades, comissões, dashboards, ambiente do cliente, tema claro (ADR-027) | T-406 | concluída (branch claude/eloquent-hopper-wgqblw, aguarda merge) |
 | T-504 | Script/admin para criar usuários internos e vínculo com empresa | T-110 | em revisão (`npm run users`, junto da T-110) |

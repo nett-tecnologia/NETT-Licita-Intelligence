@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { IconAlert, IconCheckCircle, IconClock, IconDownload, IconExternal, IconFolder, IconPlus, IconTrash, IconTrending, IconX } from '@/components/icons';
-import { useSessao } from '@/components/sessao/sessao-provider';
+import { useAcesso, useSessao } from '@/components/sessao/sessao-provider';
 import { botaoPrimario, botaoSecundario, ErroCarregamento, Kpi, LinhasEsqueleto, PageHeader, Painel, Vazio } from './ui';
 
 type Categoria = 'fiscal' | 'trabalhista' | 'juridica' | 'economica' | 'tecnica';
@@ -74,7 +74,7 @@ async function erroDe(r: Response) {
 export function DocumentosView() {
   const { empresaAtual } = useSessao();
   const cid = empresaAtual?.id ?? null;
-  const podeEditar = empresaAtual?.role === 'company_admin' || empresaAtual?.role === 'consultant';
+  const { edita: podeEditar } = useAcesso();
   const [certidoes, setCertidoes] = useState<Certidao[] | null>(null);
   const [financeiro, setFinanceiro] = useState<Capacidade | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -127,7 +127,7 @@ export function DocumentosView() {
       <>
         <PageHeader eyebrow="Habilitação" titulo="Cofre de certidões" descricao="Nenhuma empresa selecionada." />
         <Vazio icone={<IconFolder size={22} />} titulo="Sem empresa vinculada">
-          Peça ao administrador para vincular seu usuário a uma empresa (npm run company:setup).
+          Peça ao administrador para vincular seu usuário a uma empresa.
         </Vazio>
       </>
     );

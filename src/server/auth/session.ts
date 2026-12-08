@@ -79,11 +79,11 @@ export async function revokeSession(db: Db, token: string | undefined, now = new
 /** Empresas visíveis para a sessão (administrador e gestor da consultoria veem todas as ativas). */
 export async function listAccessibleCompanies(db: Db, session: Session) {
   if (session.realmRoles.includes('nett_admin') || session.realmRoles.includes('nett_manager')) {
-    const rows = await db.select({ id: companies.id, legalName: companies.legalName }).from(companies).where(eq(companies.status, 'active'));
+    const rows = await db.select({ id: companies.id, legalName: companies.legalName, serviceModel: companies.serviceModel }).from(companies).where(eq(companies.status, 'active'));
     return rows.map((r) => ({ ...r, role: 'company_admin' as const }));
   }
   return db
-    .select({ id: companies.id, legalName: companies.legalName, role: memberships.role })
+    .select({ id: companies.id, legalName: companies.legalName, serviceModel: companies.serviceModel, role: memberships.role })
     .from(memberships)
     .innerJoin(companies, eq(companies.id, memberships.companyId))
     .where(and(eq(memberships.userId, session.user.id), eq(companies.status, 'active')));

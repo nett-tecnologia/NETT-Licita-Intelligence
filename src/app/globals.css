@@ -24,24 +24,24 @@
    * opacidade (`/N`). Estados usam ícone + texto + borda, nunca outra matiz.
    */
   --color-*: initial;
-  --color-nett-black: #050505;
-  --color-nett-surface: #0D0D0D;
-  --color-nett-raised: #111111;
-  --color-nett-gold: #C9A227;
-  --color-nett-gold-light: #F0D375;
-  --color-nett-gold-dark: #8A6D1A;
-  --color-nett-text: #ECECEC;
-  --color-nett-text-muted: #AFAFAF;
+  --color-nett-black: #FFFFFF;
+  --color-nett-surface: #F7F7F8;
+  --color-nett-raised: #EFF0F3;
+  --color-nett-gold: #8A6D1A;
+  --color-nett-gold-light: #6B5210;
+  --color-nett-gold-dark: #E2D5AE;
+  --color-nett-text: #18181B;
+  --color-nett-text-muted: #52525B;
 
   --radius-xl: 0.875rem;
   --radius-2xl: 1.125rem;
   --radius-3xl: 1.5rem;
 
-  --shadow-soft: 0 8px 24px -12px color-mix(in oklab, #050505 80%, transparent);
-  --shadow-lift: 0 0 0 1px color-mix(in oklab, #C9A227 28%, transparent), 0 24px 48px -16px color-mix(in oklab, #050505 90%, transparent);
-  --shadow: 0 1px 3px 0 color-mix(in oklab, #050505 60%, transparent);
-  --shadow-sm: 0 1px 3px 0 color-mix(in oklab, #050505 60%, transparent);
-  --shadow-ring: 0 0 0 1px color-mix(in oklab, #AFAFAF 16%, transparent);
+  --shadow-soft: 0 1px 2px 0 color-mix(in oklab, #18181B 6%, transparent), 0 8px 24px -12px color-mix(in oklab, #18181B 14%, transparent);
+  --shadow-lift: 0 0 0 1px color-mix(in oklab, #8A6D1A 28%, transparent), 0 24px 48px -16px color-mix(in oklab, #18181B 18%, transparent);
+  --shadow: 0 1px 3px 0 color-mix(in oklab, #18181B 10%, transparent);
+  --shadow-sm: 0 1px 2px 0 color-mix(in oklab, #18181B 8%, transparent);
+  --shadow-ring: 0 0 0 1px color-mix(in oklab, #52525B 14%, transparent);
 
   --animate-fade-up: fade-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
   --animate-fade-in: fade-in 0.4s ease-out both;
@@ -80,7 +80,7 @@
 
 @keyframes pulse-ring {
   0% {
-    box-shadow: 0 0 0 0 color-mix(in oklab, #C9A227 35%, transparent);
+    box-shadow: 0 0 0 0 color-mix(in oklab, #8A6D1A 35%, transparent);
   }
   70% {
     box-shadow: 0 0 0 14px transparent;
@@ -104,7 +104,7 @@
 /* ------------------------------------------------------------------ */
 @layer base {
   * {
-    border-color: color-mix(in oklab, var(--color-nett-text-muted) 15%, transparent);
+    border-color: color-mix(in oklab, var(--color-nett-text-muted) 18%, transparent);
   }
 
   html {
@@ -113,7 +113,7 @@
   }
 
   html {
-    color-scheme: dark;
+    color-scheme: light;
   }
 
   body {
@@ -163,14 +163,14 @@
 /* Utilitários                                                         */
 /* ------------------------------------------------------------------ */
 @utility glass {
-  background: color-mix(in oklab, #0D0D0D 78%, transparent);
+  background: color-mix(in oklab, #FFFFFF 82%, transparent);
   backdrop-filter: saturate(180%) blur(14px);
 }
 
 @utility grid-bg {
   background-image:
-    linear-gradient(to right, color-mix(in oklab, #C9A227 6%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in oklab, #C9A227 6%, transparent) 1px, transparent 1px);
+    linear-gradient(to right, color-mix(in oklab, #8A6D1A 6%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in oklab, #8A6D1A 6%, transparent) 1px, transparent 1px);
   background-size: 44px 44px;
 }
 
@@ -216,8 +216,8 @@
     display: none !important;
   }
   body {
-    background: #ECECEC;
-    color: #050505;
+    background: #FFFFFF;
+    color: #18181B;
   }
   .print-block {
     break-inside: avoid;

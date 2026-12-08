@@ -4,8 +4,18 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import {
+  IconBuilding,
   IconCalendar,
   IconChart,
+  IconClock,
+  IconCurrency,
+  IconGavel,
+  IconList,
+  IconLock,
+  IconShield,
+  IconTarget,
+  IconTrending,
+  IconTrophy,
   IconFolder,
   IconHome,
   IconKanban,
@@ -16,6 +26,7 @@ import {
 } from '@/components/icons';
 import { ETAPAS_ATIVAS, situacaoDocumento } from '@/lib/plataforma/workspace';
 import { CartaoSessao } from '@/components/sessao/cartao-sessao';
+import { useAcesso, useSessao, type Acesso } from '@/components/sessao/sessao-provider';
 import { useWorkspace } from './workspace-provider';
 
 type ItemNav = {
@@ -25,33 +36,51 @@ type ItemNav = {
   badge?: 'pipeline' | 'documentos';
 };
 
-const GRUPOS: Array<{ titulo: string; itens: ItemNav[] }> = [
-  {
-    titulo: 'Operação',
+type Grupo = { titulo: string; itens: ItemNav[] };
+
+/** Menus por contexto e perfil (a autorização real está no servidor). */
+export function gruposPara(acesso: Acesso, empresa: string | null): Grupo[] {
+  const grupos: Grupo[] = [];
+  if (acesso.interno) {
+    grupos.push({
+      titulo: 'Consultoria',
+      itens: [
+        ...(acesso.carteira ? [{ href: '/consultoria', label: 'Dashboard geral', icon: IconTrending }] : []),
+        { href: '/consultoria/clientes', label: 'Clientes', icon: IconBuilding },
+        { href: '/consultoria/licitacoes', label: 'Licitações e resultados', icon: IconGavel },
+        { href: '/radar', label: 'Radar de licitações', icon: IconRadar },
+        ...(acesso.financeiro
+          ? [
+              { href: '/consultoria/mensalidades', label: 'Mensalidades', icon: IconCurrency },
+              { href: '/consultoria/financeiro', label: 'Financeiro e comissões', icon: IconTrophy },
+            ]
+          : []),
+        ...(acesso.gestaoUsuarios ? [{ href: '/consultoria/usuarios', label: 'Usuários e permissões', icon: IconShield }] : []),
+        { href: '/consultoria/relatorios', label: 'Relatórios', icon: IconList },
+      ],
+    });
+  }
+  grupos.push({
+    titulo: acesso.interno ? (empresa ? `Cliente · ${empresa}` : 'Cliente') : 'Minha empresa',
     itens: [
       { href: '/', label: 'Painel', icon: IconHome },
-      { href: '/radar', label: 'Radar de editais', icon: IconRadar },
-      { href: '/pipeline', label: 'Pipeline', icon: IconKanban, badge: 'pipeline' },
+      ...(acesso.usaRadar && !acesso.interno ? [{ href: '/radar', label: 'Radar de editais', icon: IconRadar }] : []),
+      { href: '/pipeline', label: 'Pipeline', icon: IconKanban, badge: 'pipeline' as const },
       { href: '/agenda', label: 'Agenda', icon: IconCalendar },
+      { href: '/documentos', label: 'Documentos', icon: IconFolder, badge: 'documentos' as const },
+      { href: '/indicadores', label: 'Indicadores', icon: IconChart },
+      { href: '/historico', label: 'Histórico', icon: IconClock },
+      ...(acesso.usaRadar ? [{ href: '/perfil', label: 'Perfil e filtros', icon: IconUser }] : []),
+      { href: '/precos', label: 'Preços vencedores', icon: IconTarget },
+      ...(acesso.adminCliente ? [{ href: '/usuarios', label: 'Usuários', icon: IconShield }] : []),
     ],
-  },
-  {
-    titulo: 'Inteligência',
-    itens: [
-      { href: '/precos', label: 'Preços vencedores', icon: IconChart },
-    ],
-  },
-  {
-    titulo: 'Empresa',
-    itens: [
-      { href: '/documentos', label: 'Documentos', icon: IconFolder, badge: 'documentos' },
-      { href: '/perfil', label: 'Perfil e filtros', icon: IconUser },
-    ],
-  },
-];
+  });
+  grupos.push({ titulo: 'Conta', itens: [{ href: '/conta', label: 'Configurações', icon: IconLock }] });
+  return grupos;
+}
 
 function ativo(pathname: string, href: string): boolean {
-  if (href === '/') return pathname === '/';
+  if (href === '/' || href === '/consultoria') return pathname === href;
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
@@ -76,6 +105,9 @@ export function Marca({ compacta = false }: { compacta?: boolean }) {
 function Navegacao({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const { ws, pronto } = useWorkspace();
+  const acesso = useAcesso();
+  const { empresaAtual } = useSessao();
+  const grupos = gruposPara(acesso, empresaAtual?.legalName ?? null);
 
   const contagem = {
     pipeline: ws.pipeline.filter((card) => ETAPAS_ATIVAS.includes(card.etapa)).length,
@@ -84,9 +116,9 @@ function Navegacao({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <nav aria-label="Navegação principal" className="flex flex-col gap-6">
-      {GRUPOS.map((grupo) => (
+      {grupos.map((grupo) => (
         <div key={grupo.titulo}>
-          <p className="px-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-nett-text-muted">{grupo.titulo}</p>
+          <p className="truncate px-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-nett-text-muted" title={grupo.titulo}>{grupo.titulo}</p>
           <ul className="mt-2 space-y-0.5">
             {grupo.itens.map((item) => {
               const selecionado = ativo(pathname, item.href);
@@ -150,8 +182,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </a>
 
       {/* Barra lateral — desktop */}
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col justify-between bg-nett-black px-4 py-5 lg:flex">
-        <div className="space-y-8">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col gap-4 border-r border-nett-text-muted/10 bg-nett-black px-4 py-5 lg:flex">
+        <div className="scrollbar-slim min-h-0 flex-1 space-y-8 overflow-y-auto pr-1">
           <div className="px-1">
             <Marca />
           </div>
