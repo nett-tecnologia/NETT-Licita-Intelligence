@@ -75,7 +75,7 @@ export function toOpportunityView(o: Row, sourceKey: string, now: Date): Opportu
   };
 }
 
-function filters(q: OpportunityListQuery, now: Date): SQL[] {
+export function opportunityFilters(q: Omit<OpportunityListQuery, "sort" | "limit" | "cursor">, now: Date): SQL[] {
   const w: SQL[] = [];
   if (q.q) w.push(opportunitySearchCondition(q.q));
   if (q.ufs) w.push(inArray(opportunities.uf, q.ufs));
@@ -97,7 +97,7 @@ const sortKey = {
 } as const;
 
 export async function listOpportunities(db: Db, q: OpportunityListQuery, now = new Date()) {
-  const where = filters(q, now);
+  const where = opportunityFilters(q, now);
   if (q.cursor) {
     const c = decodeCursor(q.cursor, q.sort);
     const k = q.sort === 'published_desc' ? sql`${c.k ?? EPOCH_ISO}::timestamptz` : sql`coalesce(${c.k}::timestamptz, 'infinity'::timestamptz)`;
