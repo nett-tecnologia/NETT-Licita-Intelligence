@@ -21,7 +21,7 @@ import fixturesReais from './pncp/__fixtures__/compras-reais.json';
 import { normalizePncp } from './pncp/normalize';
 import { opportunitySearchCondition } from './read/opportunities';
 import { buildSearchText } from './read/search-index';
-import { payloadHash as payloadHashOf, syncSource } from './sync';
+import { ensureSource, payloadHash as payloadHashOf, syncSource } from './sync';
 
 const appUrl = process.env.DATABASE_URL_TEST;
 const migratorUrl = process.env.DATABASE_URL_MIGRATOR;
@@ -52,6 +52,7 @@ class FakeConnector implements SyncableConnector {
   fetches: number[] = [];
   enrichCalls = 0;
   enrichFails = false;
+  forFeed?: (feed: 'updates' | 'proposals') => SyncableConnector;
   cursorFrom() {
     return { page: 0 };
   }
@@ -360,6 +361,34 @@ test('falha de enriquecimento: grava a listagem (nada perdido), pausa enriquecim
   const r2 = await syncSource(deps(), { sourceKey: KEY, mode: 'incremental' });
   assert.equal(r2.enriched, 1);
   assert.equal(r2.newRecords, 1);
+});
+
+test('T-213: feed proposals usa cursor próprio (v2), não mexe no de updates e recomeça ao fim da varredura', async () => {
+  const src = await ensureSource(pool, fake);
+  await db().update(s.sources).set({ lastCursor: { page: 0 } }).where(eq(s.sources.id, src.id));
+  const prop = new FakeConnector();
+  prop.pages = [[listagem(fx[fx.length - 1]!)], []];
+  fake.forFeed = () => prop;
+  const r1 = await syncSource({ ...deps(), limits: { maxPages: 1 } }, { sourceKey: KEY, mode: 'incremental', feed: 'proposals' });
+  assert.equal(r1.stoppedBy, 'max_pages');
+  let [row] = await db().select().from(s.sources).where(eq(s.sources.id, src.id));
+  assert.deepEqual(row!.lastCursor, { v: 2, feeds: { updates: { page: 0 }, proposals: { page: 1 } } });
+  const r2 = await syncSource(deps(), { sourceKey: KEY, mode: 'incremental', feed: 'proposals' });
+  assert.equal(r2.stoppedBy, 'caught_up');
+  [row] = await db().select().from(s.sources).where(eq(s.sources.id, src.id));
+  assert.deepEqual(row!.lastCursor, { v: 2, feeds: { updates: { page: 0 }, proposals: null } }, 'fim da varredura: volta ao início');
+  // O feed updates continua lendo o seu cursor no formato v2.
+  fake.pages = [[], []];
+  await syncSource(deps(), { sourceKey: KEY, mode: 'incremental' });
+  assert.deepEqual(fake.fetches, [0, 1]);
+  // Orçamento de tempo: para depois da 1ª página e salva o cursor.
+  const lento = new FakeConnector();
+  lento.pages = [[], [], []];
+  fake.forFeed = () => lento;
+  const r3 = await syncSource({ ...deps(), limits: { timeBudgetMs: 0 } }, { sourceKey: KEY, mode: 'incremental', feed: 'proposals' });
+  assert.equal(r3.stoppedBy, 'time_budget');
+  assert.equal(r3.pages, 1);
+  await drainNormalize();
 });
 
 test('handler registrado: source.sync e source.normalize via JobRegistry', async () => {

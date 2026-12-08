@@ -33,6 +33,23 @@ export const pncpCursor = z.object({
 });
 export type PncpCursor = z.infer<typeof pncpCursor>;
 
+/**
+ * Cursor da partição `proposals` (T-213, ADR-023): /consulta/v1/contratacoes/proposta?dataFinal=…, que lista as
+ * compras com recebimento de propostas ABERTO e encerramento até `dataFinal`. Uma varredura percorre as
+ * modalidades em sequência; ao terminar, a próxima execução recomeça (cadência pelo cron).
+ */
+export const pncpProposalsCursor = z.object({
+  v: z.literal(1),
+  feed: z.literal('proposals'),
+  /** YYYY-MM-DD: limite superior do encerramento das propostas (hoje + horizonte). */
+  until: dia,
+  modalities: z.array(z.number().int().positive()).min(1),
+  modalityIndex: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+});
+export type PncpProposalsCursor = z.infer<typeof pncpProposalsCursor>;
+export const PROPOSALS_HORIZON_DAYS = Number(process.env.PNCP_PROPOSALS_HORIZON_DAYS ?? 365);
+
 /** Data YYYY-MM-DD no fuso de negócio (America/Sao_Paulo). */
 export function diaBrasilia(d: Date): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
@@ -49,6 +66,10 @@ export type PncpConnectorOptions = {
   /** Último dia (inclusive). Padrão: hoje (Brasília). */
   until?: Date;
   now?: () => Date;
+  /** 'updates' (padrão) = compras atualizadas no dia; 'proposals' = propostas abertas (ADR-023). */
+  feed?: 'updates' | 'proposals';
+  /** Horizonte do feed de propostas em dias (padrão PNCP_PROPOSALS_HORIZON_DAYS ou 365). */
+  horizonDays?: number;
 };
 
 export class PncpConnector implements SyncableConnector {
@@ -66,9 +87,22 @@ export class PncpConnector implements SyncableConnector {
   private readonly modalities: number[];
   private readonly now: () => Date;
 
+  readonly feed: 'updates' | 'proposals';
   constructor(private readonly options: PncpConnectorOptions = {}) {
     this.modalities = options.modalities?.length ? options.modalities : [4, 6, 8];
     this.now = options.now ?? (() => new Date());
+    this.feed = options.feed ?? 'updates';
+  }
+
+  /** Mesmo conector (mesma fonte, mesma normalização), outra partição. */
+  forFeed(feed: 'updates' | 'proposals'): PncpConnector {
+    return feed === this.feed ? this : new PncpConnector({ ...this.options, feed });
+  }
+
+  private proposalsStart(): PncpProposalsCursor {
+    const horizon = this.options.horizonDays ?? PROPOSALS_HORIZON_DAYS;
+    const until = diaBrasilia(new Date(this.now().getTime() + horizon * 86_400_000));
+    return { v: 1, feed: 'proposals', until, modalities: this.modalities, modalityIndex: 0, page: 1 };
   }
 
   initialCursor(): PncpCursor {
@@ -83,13 +117,19 @@ export class PncpConnector implements SyncableConnector {
     };
   }
 
-  cursorFrom(since: Date | null): PncpCursor {
+  cursorFrom(since: Date | null): PncpCursor | PncpProposalsCursor {
+    if (this.feed === 'proposals') return this.proposalsStart();
     const c = this.initialCursor();
     return since ? { ...c, day: diaBrasilia(since) } : c;
   }
 
   /** Cursor salvo: estende `until` até hoje e respeita mudança de modalidades na configuração. */
-  resumeCursor(saved: unknown): PncpCursor | null {
+  resumeCursor(saved: unknown): PncpCursor | PncpProposalsCursor | null {
+    if (this.feed === 'proposals') {
+      const p = pncpProposalsCursor.safeParse(saved);
+      if (!p.success || JSON.stringify(p.data.modalities) !== JSON.stringify(this.modalities)) return null;
+      return p.data;
+    }
     const parsed = pncpCursor.safeParse(saved);
     if (!parsed.success) return null;
     const c = parsed.data;
@@ -120,7 +160,8 @@ export class PncpConnector implements SyncableConnector {
     }
   }
 
-  async fetchPage(cursor: unknown | null): Promise<FetchPageResult & { nextCursor: PncpCursor | null; totalPages: number }> {
+  async fetchPage(cursor: unknown | null): Promise<FetchPageResult & { nextCursor: PncpCursor | PncpProposalsCursor | null; totalPages: number }> {
+    if (this.feed === 'proposals') return this.fetchProposals(cursor === null ? this.proposalsStart() : pncpProposalsCursor.parse(cursor));
     const c = cursor === null ? this.initialCursor() : pncpCursor.parse(cursor);
     const modalidade = c.modalities[c.modalityIndex]!;
     const ymd = c.day.replace(/-/g, '');
@@ -140,6 +181,25 @@ export class PncpConnector implements SyncableConnector {
       .map((compra) => ({ externalId: compra.numeroControlePNCP, payload: { compra } satisfies Partial<PncpPayload> as unknown }));
 
     return { records, nextCursor: this.advance(c, totalPages), totalPages };
+  }
+
+  private async fetchProposals(c: PncpProposalsCursor) {
+    const params = new URLSearchParams({
+      dataFinal: c.until.replace(/-/g, ''),
+      codigoModalidadeContratacao: String(c.modalities[c.modalityIndex]!),
+      pagina: String(c.page),
+      tamanhoPagina: String(PAGE_SIZE),
+    });
+    const corpo = await this.consulta<RespostaConsulta | []>(`/consulta/v1/contratacoes/proposta?${params}`);
+    const brutos = Array.isArray(corpo) ? [] : (corpo.data ?? []);
+    const totalPages = Array.isArray(corpo) ? 0 : (corpo.totalPaginas ?? 0);
+    const records = brutos
+      .filter((r): r is { numeroControlePNCP: string } => typeof r.numeroControlePNCP === 'string')
+      .map((compra) => ({ externalId: compra.numeroControlePNCP, payload: { compra } satisfies Partial<PncpPayload> as unknown }));
+    let next: PncpProposalsCursor | null = null;
+    if (c.page < totalPages) next = { ...c, page: c.page + 1 };
+    else if (c.modalityIndex + 1 < c.modalities.length) next = { ...c, modalityIndex: c.modalityIndex + 1, page: 1 };
+    return { records, nextCursor: next, totalPages };
   }
 
   /** Próxima posição: página → modalidade → dia. `null` quando alcançou `until`. */

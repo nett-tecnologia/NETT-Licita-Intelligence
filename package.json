@@ -31,7 +31,7 @@
     "test:jobs": "tsx --test src/server/jobs/jobs.integration.test.ts",
     "test:storage": "tsx --test src/server/storage/storage.test.ts",
     "test:storage:integration": "tsx --test src/server/storage/storage.integration.test.ts",
-    "test:sources": "tsx --test src/server/sources/pncp/pncp.test.ts",
+    "test:sources": "tsx --test src/server/sources/pncp/pncp.test.ts src/server/sources/feed-cursor.test.ts",
     "test:sources:live": "tsx --test src/server/sources/pncp/pncp.live.test.ts",
     "test:sources:integration": "tsx --test src/server/sources/sources.integration.test.ts",
     "test:analysis": "tsx --test \"src/server/analysis/**/*.test.ts\" \"src/server/matching/**/*.test.ts\" \"src/server/profiles/**/*.test.ts\"",

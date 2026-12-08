@@ -24,11 +24,26 @@ import type { SyncableConnector } from './connector';
 import { matchesAny, type ProfileFilter } from './filter';
 import { contentHashOf } from './pncp/normalize';
 
-export type SyncLimits = { maxPages: number; enrichBudget: number };
+export type SyncLimits = { maxPages: number; enrichBudget: number; timeBudgetMs: number };
 export const DEFAULT_SYNC_LIMITS: SyncLimits = {
   maxPages: Number(process.env.SOURCE_SYNC_MAX_PAGES ?? 200),
   enrichBudget: Number(process.env.SOURCE_SYNC_ENRICH_BUDGET ?? 50),
+  /** ADR-023: orçamento de tempo por execução; o cursor fica salvo e a próxima execução continua. */
+  timeBudgetMs: Number(process.env.SOURCE_SYNC_TIME_BUDGET_MS ?? 10 * 60_000),
 };
+
+export type Feed = 'updates' | 'proposals';
+/** `Source.lastCursor` 1.5.0: `{ v: 2, feeds: { updates?, proposals? } }`. O formato antigo (cursor solto) = `updates`. */
+export function feedCursor(saved: unknown, feed: Feed): unknown {
+  const v2 = saved as { v?: unknown; feeds?: Record<string, unknown> } | null;
+  if (v2 && v2.v === 2 && v2.feeds && typeof v2.feeds === 'object') return v2.feeds[feed] ?? null;
+  return feed === 'updates' ? (saved ?? null) : null;
+}
+export function withFeedCursor(saved: unknown, feed: Feed, cursor: unknown): { v: 2; feeds: Record<string, unknown> } {
+  const feeds: Record<string, unknown> = { updates: feedCursor(saved, 'updates'), proposals: feedCursor(saved, 'proposals') };
+  feeds[feed] = cursor;
+  return { v: 2, feeds };
+}
 
 export type SyncDeps = {
   pool: Pool;
@@ -47,9 +62,10 @@ export type SyncResult = {
   matched: number;
   enriched: number;
   enrichErrors: number;
-  stoppedBy: 'caught_up' | 'max_pages' | 'enrich_budget' | 'error' | null;
+  stoppedBy: 'caught_up' | 'max_pages' | 'enrich_budget' | 'time_budget' | 'error' | null;
 };
 
+const isV2 = (c: unknown) => Boolean(c && typeof c === 'object' && (c as { v?: unknown }).v === 2);
 const dbOf = (c: PoolClient | Pool) => drizzle(c, { schema: s, casing: 'snake_case' });
 export const payloadHash = (payload: unknown) => contentHashOf(payload);
 
@@ -92,14 +108,18 @@ async function latestPayload(pool: Pool, sourceId: string, externalId: string): 
   return row ?? null;
 }
 
-function lockKey(sourceKey: string): bigint {
-  return createHash('sha256').update(`source.sync:${sourceKey}`).digest().readBigInt64BE(0);
+function lockKey(sourceKey: string, feed: Feed): bigint {
+  return createHash('sha256').update(feed === 'updates' ? `source.sync:${sourceKey}` : `source.sync:${sourceKey}:${feed}`).digest().readBigInt64BE(0);
 }
 
 export async function syncSource(deps: SyncDeps, payload: JobPayload<'source.sync'>): Promise<SyncResult> {
-  const connector = deps.connectors.get(payload.sourceKey);
+  const base = deps.connectors.get(payload.sourceKey);
+  const feed: Feed = payload.feed ?? 'updates';
   const result: SyncResult = { status: 'ok', pages: 0, records: 0, newRecords: 0, matched: 0, enriched: 0, enrichErrors: 0, stoppedBy: null };
-  if (!connector) return { ...result, status: 'skipped', reason: `conector desconhecido: ${payload.sourceKey}` };
+  if (!base) return { ...result, status: 'skipped', reason: `conector desconhecido: ${payload.sourceKey}` };
+  if (feed !== 'updates' && !base.forFeed) return { ...result, status: 'skipped', reason: `fonte sem feed ${feed}` };
+  const connector = feed === 'updates' ? base : base.forFeed!(feed);
+  const startedAt = Date.now();
   const limits = { ...DEFAULT_SYNC_LIMITS, ...deps.limits };
   const now = deps.now ?? (() => new Date());
 
@@ -110,13 +130,14 @@ export async function syncSource(deps: SyncDeps, payload: JobPayload<'source.syn
   const lockClient = await deps.pool.connect();
   try {
     if (incremental) {
-      const { rows } = await lockClient.query<{ ok: boolean }>('select pg_try_advisory_lock($1) as ok', [lockKey(source.key).toString()]);
+      const { rows } = await lockClient.query<{ ok: boolean }>('select pg_try_advisory_lock($1) as ok', [lockKey(source.key, feed).toString()]);
       if (!rows[0]?.ok) return { ...result, status: 'skipped', reason: 'sincronização incremental já em execução' };
     }
 
     const since = payload.since ? new Date(payload.since) : null;
+    const saved = feedCursor(source.lastCursor, feed);
     let cursor: unknown = incremental
-      ? (source.lastCursor && !since ? connector.resumeCursor(source.lastCursor) : null) ?? connector.cursorFrom(since)
+      ? (saved && !since ? connector.resumeCursor(saved) : null) ?? connector.cursorFrom(since)
       : connector.cursorFrom(since ?? new Date(now().getTime() - 86_400_000));
 
     const profiles = await activeProfiles(deps.pool, source.key);
@@ -127,6 +148,10 @@ export async function syncSource(deps: SyncDeps, payload: JobPayload<'source.syn
       paginas: while (true) {
         if (result.pages >= limits.maxPages) {
           result.stoppedBy = 'max_pages';
+          break;
+        }
+        if (result.pages > 0 && Date.now() - startedAt >= limits.timeBudgetMs) {
+          result.stoppedBy = 'time_budget';
           break;
         }
         const page = await connector.fetchPage(cursor);
@@ -194,9 +219,13 @@ export async function syncSource(deps: SyncDeps, payload: JobPayload<'source.syn
             }
           }
           // Cursor: se a página foi interrompida ou é a última, fica nela (relida na próxima execução).
-          const proximo = parouNoMeio || page.nextCursor === null ? cursor : page.nextCursor;
+          // Propostas abertas: ao fim da varredura o cursor volta ao início (a lista muda inteira com o tempo).
+          const proximo = parouNoMeio ? cursor : page.nextCursor === null ? (feed === 'proposals' ? null : cursor) : page.nextCursor;
           if (incremental) {
-            await db.update(s.sources).set({ lastCursor: proximo, updatedAt: sql`now()` }).where(eq(s.sources.id, source.id));
+            // Lê o cursor atual dentro da transação: o outro feed pode ter avançado em paralelo.
+            const [atual] = await db.select({ c: s.sources.lastCursor }).from(s.sources).where(eq(s.sources.id, source.id)).for('update');
+            const lastCursor = feed === 'updates' && !isV2(atual?.c) ? proximo : withFeedCursor(atual?.c ?? null, feed, proximo);
+            await db.update(s.sources).set({ lastCursor, updatedAt: sql`now()` }).where(eq(s.sources.id, source.id));
           }
           await client.query('commit');
           cursor = proximo;
@@ -231,14 +260,14 @@ export async function syncSource(deps: SyncDeps, payload: JobPayload<'source.syn
         actorType: 'job',
         entityType: 'source',
         entityId: source.id,
-        metadata: { sourceKey: source.key, mode: payload.mode, ...result },
+        metadata: { sourceKey: source.key, mode: payload.mode, feed, ...result },
       });
     });
-    log(result.status === 'error' ? 'error' : 'info', 'source.sync', { sourceKey: source.key, mode: payload.mode, ...result });
+    log(result.status === 'error' ? 'error' : 'info', 'source.sync', { sourceKey: source.key, mode: payload.mode, feed, ...result });
     if (result.status === 'error') throw new Error(`source.sync ${source.key}: ${result.reason}`);
     return result;
   } finally {
-    if (incremental) await lockClient.query('select pg_advisory_unlock($1)', [lockKey(source.key).toString()]).catch(() => {});
+    if (incremental) await lockClient.query('select pg_advisory_unlock($1)', [lockKey(source.key, feed).toString()]).catch(() => {});
     lockClient.release();
   }
 }

@@ -83,10 +83,14 @@ export function buildRegistry(deps: HandlerDeps): JobRegistry {
 
 /** Agendamentos do agente 02 (cron em America/Sao_Paulo). Desligáveis com valor vazio. */
 export function sourceSchedules(env: Record<string, string | undefined> = process.env) {
-  const out: Array<{ name: 'source.sync'; cron: string; data: { sourceKey: string; mode: 'incremental' | 'backfill' } }> = [];
+  const out: Array<{ name: 'source.sync'; cron: string; data: { sourceKey: string; mode: 'incremental' | 'backfill'; feed?: 'proposals' } }> = [];
+  // ADR-023/T-213: propostas abertas. Cada execução anda até 10 min (SOURCE_SYNC_TIME_BUDGET_MS) e salva o cursor;
+  // a varredura completa leva algumas execuções e recomeça ao terminar.
+  const proposals = env.SOURCE_PROPOSALS_CRON ?? '37 * * * *';
   const incremental = env.SOURCE_SYNC_CRON ?? '7 * * * *';
   const backfill = env.SOURCE_BACKFILL_CRON ?? '17 4 * * *';
   if (incremental) out.push({ name: 'source.sync', cron: incremental, data: { sourceKey: 'pncp', mode: 'incremental' } });
   if (backfill) out.push({ name: 'source.sync', cron: backfill, data: { sourceKey: 'pncp', mode: 'backfill' } });
+  if (proposals) out.push({ name: 'source.sync', cron: proposals, data: { sourceKey: 'pncp', mode: 'incremental', feed: 'proposals' } });
   return out;
 }

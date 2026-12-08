@@ -99,3 +99,17 @@ test('cursor avança página → modalidade → dia e termina em until', () => {
   assert.equal(c.advance({ ...ini, day: '2026-11-13', modalityIndex: 1 }, 1), null);
   assert.throws(() => pncpCursor.parse({ v: 2 }));
 });
+
+test('T-213: feed de propostas — cursor próprio, horizonte, retomada e troca de modalidades', () => {
+  const now = () => new Date('2026-12-08T15:00:00Z');
+  const c = new PncpConnector({ modalities: [6, 8], now, feed: 'proposals', horizonDays: 365 });
+  assert.equal(c.feed, 'proposals');
+  const ini = c.cursorFrom(null);
+  assert.deepEqual(ini, { v: 1, feed: 'proposals', until: '2027-12-08', modalities: [6, 8], modalityIndex: 0, page: 1 });
+  assert.deepEqual(c.resumeCursor({ ...ini, page: 7 }), { ...ini, page: 7 });
+  assert.equal(c.resumeCursor({ ...ini, modalities: [6] }), null, 'modalidades mudaram: recomeça');
+  assert.equal(c.resumeCursor({ v: 1, day: '2026-12-01', until: '2026-12-08', modalities: [6, 8], modalityIndex: 0, page: 1 }), null, 'cursor do outro feed não serve');
+  const updates = new PncpConnector({ modalities: [6, 8], now }).forFeed('proposals');
+  assert.deepEqual(updates.cursorFrom(null), ini);
+  assert.equal(updates.forFeed('proposals'), updates);
+});

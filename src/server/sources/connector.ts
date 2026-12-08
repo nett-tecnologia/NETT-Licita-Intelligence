@@ -53,4 +53,6 @@ export interface SyncableConnector extends SourceConnector {
   isEnriched?(payload: unknown): boolean;
   /** Parte do payload que vem da listagem (sem enriquecimento), para detectar mudança na fonte. */
   listingOf?(payload: unknown): unknown;
+  /** 1.5.0 (ADR-023): mesma fonte, outra partição (ex.: 'proposals' do PNCP). Ausente = só 'updates'. */
+  forFeed?(feed: 'updates' | 'proposals'): SyncableConnector;
 }
