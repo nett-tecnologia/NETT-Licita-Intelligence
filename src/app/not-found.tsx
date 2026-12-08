@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { IconAlert, IconDocument, IconRefresh } from '@/components/icons';
+import { IconAlert, IconDocument, IconRadar } from '@/components/icons';
 
 /**
  * Página 404 em português.
@@ -23,17 +23,16 @@ export default function NotFound() {
         </p>
 
         <p className="mt-3 text-sm text-nett-text-muted">
-          Se você acabou de analisar um edital, o processamento pode ter sido reiniciado no servidor. Envie o arquivo
-          novamente para gerar um novo relatório.
+          O endereço pode ter mudado. Volte ao radar para encontrar as oportunidades.
         </p>
 
         <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
           <Link
-            href="/analisador"
+            href="/radar"
             className="inline-flex items-center gap-2 rounded-xl bg-nett-gold px-5 py-3 text-sm font-medium text-nett-black shadow-soft transition hover:bg-nett-gold-light"
           >
-            <IconRefresh size={16} />
-            Analisar outro edital
+            <IconRadar size={16} />
+            Abrir radar
           </Link>
           <Link
             href="/"

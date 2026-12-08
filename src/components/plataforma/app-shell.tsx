@@ -11,7 +11,6 @@ import {
   IconKanban,
   IconMenu,
   IconRadar,
-  IconSparkles,
   IconUser,
   IconX,
 } from '@/components/icons';
@@ -40,7 +39,6 @@ const GRUPOS: Array<{ titulo: string; itens: ItemNav[] }> = [
     titulo: 'Inteligência',
     itens: [
       { href: '/precos', label: 'Preços vencedores', icon: IconChart },
-      { href: '/analisador', label: 'Analisador de edital', icon: IconSparkles },
     ],
   },
   {

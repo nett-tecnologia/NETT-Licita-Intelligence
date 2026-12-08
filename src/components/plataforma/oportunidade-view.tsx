@@ -9,7 +9,6 @@ import {
   IconDownload,
   IconExternal,
   IconMapPin,
-  IconSparkles,
 } from '@/components/icons';
 import { calcularAderencia, type Aderencia } from '@/lib/plataforma/aderencia';
 import { carregarDaBase, NaoEncontrada } from '@/lib/plataforma/compra-base';
@@ -132,9 +131,6 @@ export function OportunidadeView({ cnpj, ano, seq }: { cnpj: string; ano: string
         </div>
 
         <div className="flex shrink-0 flex-wrap gap-2 lg:flex-col lg:items-stretch">
-          <Link href={`/analisador?pncp=${cnpj}/${ano}/${seq}`} className={botaoPrimario}>
-            <IconSparkles size={16} /> Analisar edital com IA
-          </Link>
           <div className="flex gap-2">
             <BotaoPipeline noPipeline={noPipeline} onAdicionar={() => adicionarAoPipeline(op)} />
             <a href={op.linkPncp} target="_blank" rel="noreferrer" className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-nett-text-muted/15 bg-nett-surface px-3 py-2 text-xs font-semibold text-nett-text transition hover:border-nett-text-muted/30 hover:bg-nett-black">

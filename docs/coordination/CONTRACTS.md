@@ -1,6 +1,7 @@
 # CONTRACTS.md — contratos entre módulos
 
-- Versão: **1.6.0** · Status: **aprovado** (1.0.0 pela responsável humana em 2026-11-13; 1.1.0 e 1.2.0 são aditivas e decididas pelo agente 01, ADR-017)
+- Versão: **1.7.0** · Status: **aprovado** (1.0.0 pela responsável humana em 2026-11-13; 1.1.0 e 1.2.0 são aditivas e decididas pelo agente 01, ADR-017)
+- 1.7.0 (aditiva): filtro `canonicalKey` em `GET /opportunities`; DTOs de `GET /companies/{cid}/radar` (`radarQuery`, `radarItem`, `radarPage`) e do pipeline (`trackingView`, `trackingCreate`, `trackingPatch`) em `src/contracts/api`.
 - 1.6.0: `UserAccount.keycloakSub` passa a ser opcional e ganha `globalRole` (`nett_admin`|`nett_consultant`); login por e-mail e senha (ADR-026). Senha fica na tabela de suporte `user_credentials`, fora dos contratos.
 - 1.5.0: `source.sync` ganha `feed` opcional (`updates`|`proposals`; ausente = `updates`), ADR-023.
 - 1.4.0: `MatchScore.primaryCategory` persistido e filas `match.refresh` e `match.profile` (ADR-025). 1.3.0: fila `source.enrich` (ADR-021). 1.1.0: `AuditEvent`. 1.2.0: `fit_assessment` (`fitAssessmentResult`, `nettCategory`), `CompanyCapability.subject` e `financialIndicators`, `opportunityUpsert`/`opportunityItemUpsert`/`documentRef`, `parseAnalysisResult(kind, valor)`.

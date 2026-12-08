@@ -112,8 +112,8 @@ export function PainelView() {
             <Link href="/radar" className="inline-flex items-center gap-2 rounded-xl bg-nett-surface px-4 py-2.5 text-sm font-medium text-nett-text transition hover:bg-nett-gold/10">
               <IconRadar size={16} /> Abrir radar
             </Link>
-            <Link href="/analisador" className="inline-flex items-center gap-2 rounded-xl bg-nett-text/10 px-4 py-2.5 text-sm font-medium text-nett-text ring-1 ring-nett-text/15 transition hover:bg-nett-text/15">
-              <IconSparkles size={16} /> Analisar edital
+            <Link href="/pipeline" className="inline-flex items-center gap-2 rounded-xl bg-nett-text/10 px-4 py-2.5 text-sm font-medium text-nett-text ring-1 ring-nett-text/15 transition hover:bg-nett-text/15">
+              <IconSparkles size={16} /> Abrir pipeline
             </Link>
           </div>
         </div>
@@ -247,7 +247,7 @@ export function PainelView() {
       <section className="mt-8 grid gap-3 md:grid-cols-4">
         {[
           { icone: <IconRadar size={18} />, titulo: '1. Encontrar', texto: 'O radar varre o PNCP e pontua cada edital pelo seu perfil.', href: '/radar' },
-          { icone: <IconSparkles size={18} />, titulo: '2. Entender', texto: 'A IA lê o edital inteiro e aponta prazos, exigências e riscos.', href: '/analisador' },
+          { icone: <IconSparkles size={18} />, titulo: '2. Entender', texto: 'Aderência ao perfil, habilitação e prazos em cada oportunidade.', href: '/radar' },
           { icone: <IconChart size={18} />, titulo: '3. Precificar', texto: 'Veja por quanto itens parecidos foram vencidos.', href: '/precos' },
           { icone: <IconKanban size={18} />, titulo: '4. Disputar', texto: 'Pipeline, documentos e agenda para não perder prazo.', href: '/pipeline' },
         ].map((passo) => (

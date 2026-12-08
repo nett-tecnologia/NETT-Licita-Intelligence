@@ -345,8 +345,8 @@ function DetalheCard({ card, onFechar }: { card: CardPipeline; onFechar: () => v
           </label>
 
           <div className="grid gap-2 sm:grid-cols-2">
-            <Link href={`/analisador?pncp=${op.cnpj}/${op.ano}/${op.sequencial}`} className={botaoPrimario}>
-              <IconSparkles size={16} /> Analisar edital
+            <Link href={`/radar/${op.cnpj}/${op.ano}/${op.sequencial}`} className={botaoPrimario}>
+              <IconSparkles size={16} /> Ver oportunidade
             </Link>
             <Link href={`/precos?q=${encodeURIComponent(termo)}`} className={botaoSecundario}>
               <IconChart size={16} /> Preços similares
