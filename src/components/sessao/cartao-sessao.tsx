@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { selecionarEmpresa } from '@/app/(plataforma)/acoes-sessao';
 import { ordenarEmpresas, ROTULO_PAPEL } from './empresa-atual';
@@ -59,6 +60,13 @@ export function CartaoSessao() {
           {empresaAtual ? <p className="text-[11px] text-nett-text-muted">Seu papel: {ROTULO_PAPEL[empresaAtual.role]}</p> : null}
         </form>
       )}
+
+      <Link
+        href="/conta/senha"
+        className="block w-full rounded-lg border border-nett-text-muted/15 px-3 py-2 text-center text-xs font-medium text-nett-text-muted transition hover:border-nett-gold hover:text-nett-text"
+      >
+        Trocar senha
+      </Link>
 
       <form action="/api/auth/logout" method="post">
         <button

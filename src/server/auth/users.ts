@@ -1,8 +1,8 @@
 /** Administração de contas internas (ADR-026, T-504): cria/atualiza usuário e senha, desativa, vincula a empresa. */
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull, ne } from 'drizzle-orm';
 import type { Db } from '../db';
 import { memberships, sessions, userAccounts, userCredentials } from '../db/schema';
-import { hashPassword } from './password';
+import { hashPassword, PASSWORD_MAX, PASSWORD_MIN, verifyPassword } from './password';
 import { normalizeEmail, type RealmRole } from './session';
 import type { CompanyRole } from './guard';
 
@@ -42,4 +42,28 @@ export async function setUserActive(db: Db, email: string, active: boolean) {
 export async function grantMembership(db: Db, userId: string, companyId: string, role: CompanyRole) {
   await db.insert(memberships).values({ userId, companyId, role })
     .onConflictDoUpdate({ target: [memberships.userId, memberships.companyId], set: { role, updatedAt: new Date() } });
+}
+
+/**
+ * Troca de senha pelo próprio usuário: confere a senha atual, exige uma nova diferente (12–256) e revoga as
+ * demais sessões abertas (mantém a atual). Erros: INVALID_CREDENTIALS (senha atual) e WEAK_PASSWORD.
+ */
+export async function changeOwnPassword(db: Db, input: { userId: string; currentPassword: string; newPassword: string; keepSessionId: string }) {
+  const [cred] = await db.select().from(userCredentials).where(eq(userCredentials.userId, input.userId)).limit(1);
+  if (!cred || !(await verifyPassword(input.currentPassword, cred.passwordHash))) throw new PasswordChangeError('INVALID_CREDENTIALS', 'Senha atual incorreta.');
+  if (input.newPassword.length < PASSWORD_MIN || input.newPassword.length > PASSWORD_MAX) {
+    throw new PasswordChangeError('WEAK_PASSWORD', `A nova senha deve ter entre ${PASSWORD_MIN} e ${PASSWORD_MAX} caracteres.`);
+  }
+  if (input.newPassword === input.currentPassword) throw new PasswordChangeError('WEAK_PASSWORD', 'A nova senha deve ser diferente da atual.');
+  const hash = await hashPassword(input.newPassword);
+  await db.transaction(async (tx) => {
+    await tx.update(userCredentials).set({ passwordHash: hash, updatedAt: new Date() }).where(eq(userCredentials.userId, input.userId));
+    await tx.update(sessions).set({ revokedAt: new Date() }).where(and(eq(sessions.userId, input.userId), ne(sessions.id, input.keepSessionId), isNull(sessions.revokedAt)));
+  });
+}
+
+export class PasswordChangeError extends Error {
+  constructor(readonly code: 'INVALID_CREDENTIALS' | 'WEAK_PASSWORD', message: string) {
+    super(message);
+  }
 }
