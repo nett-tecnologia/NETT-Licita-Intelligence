@@ -3,6 +3,8 @@
  *
  * `Opportunity.status` guarda só o que a fonte informa. Para exibição e filtro, `published` com
  * `proposalsCloseAt` é derivada do relógio: futuro → `receiving_proposals`, alcançado/passado → `closed`.
+ * `receiving_proposals` informado pela fonte também vira `closed` quando o prazo já passou (a fonte
+ * pode demorar a atualizar).
  * `published` sem data de encerramento continua `published`. Qualquer outro status passa direto.
  *
  * `effectiveStatus` (JS) e `effectiveStatusCondition` (SQL) implementam a MESMA regra; o teste de
@@ -16,7 +18,7 @@ import { opportunities } from '../../db/schema';
 export type EffectiveStatus = OpportunityView['status'];
 
 export function effectiveStatus(o: { status: EffectiveStatus; proposalsCloseAt: Date | string | null }, now: Date): EffectiveStatus {
-  if (o.status !== 'published' || o.proposalsCloseAt === null) return o.status;
+  if (o.proposalsCloseAt === null || (o.status !== 'published' && o.status !== 'receiving_proposals')) return o.status;
   return new Date(o.proposalsCloseAt).getTime() > now.getTime() ? 'receiving_proposals' : 'closed';
 }
 
@@ -28,9 +30,9 @@ export function effectiveStatusCondition(statuses: readonly EffectiveStatus[], n
   const parts = [...new Set(statuses)].map((v): SQL => {
     switch (v) {
       case 'receiving_proposals':
-        return sql`(${cols.status} = 'receiving_proposals' or (${cols.status} = 'published' and ${cols.closeAt} > ${instant}))`;
+        return sql`(${cols.status} in ('published', 'receiving_proposals') and (${cols.closeAt} > ${instant} or (${cols.status} = 'receiving_proposals' and ${cols.closeAt} is null)))`;
       case 'closed':
-        return sql`(${cols.status} = 'closed' or (${cols.status} = 'published' and ${cols.closeAt} <= ${instant}))`;
+        return sql`(${cols.status} = 'closed' or (${cols.status} in ('published', 'receiving_proposals') and ${cols.closeAt} <= ${instant}))`;
       case 'published':
         return sql`(${cols.status} = 'published' and ${cols.closeAt} is null)`;
       default:

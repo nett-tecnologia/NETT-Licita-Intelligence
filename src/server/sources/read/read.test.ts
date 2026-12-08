@@ -25,6 +25,8 @@ test('effectiveStatus: published depende do relógio; outros passam direto (ADR-
     ['unknown', null, 'unknown'],
     ['closed', '2026-12-30T09:00:00.000Z', 'closed'],
     ['receiving_proposals', null, 'receiving_proposals'],
+    ['receiving_proposals', '2026-12-30T09:00:00.000Z', 'receiving_proposals'],
+    ['receiving_proposals', '2026-11-10T09:00:00.000Z', 'closed'], // fonte atrasada: prazo já passou
   ];
   for (const [status, close, esperado] of cases) assert.equal(effectiveStatus({ status, proposalsCloseAt: at(close) }, now), esperado, `${status} ${close}`);
   assert.equal(effectiveStatus({ status: 'published', proposalsCloseAt: new Date('2026-11-17T00:00:00Z') }, now), 'receiving_proposals', 'aceita Date');

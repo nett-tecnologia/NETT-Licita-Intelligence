@@ -61,6 +61,7 @@ before(async () => {
     ['cancelada', { status: 'cancelled', proposalsCloseAt: d('2026-12-30T12:00:00Z'), publishedAt: d('2026-11-04T12:00:00Z') }],
     ['suspensa', { status: 'suspended', proposalsCloseAt: null, publishedAt: d('2026-11-03T12:00:00Z') }],
     ['desconhecida', { status: 'unknown', proposalsCloseAt: null, publishedAt: d('2026-11-02T12:00:00Z') }],
+    ['vencida', { status: 'receiving_proposals', proposalsCloseAt: d('2026-11-10T12:00:00Z'), publishedAt: d('2026-11-01T12:00:00Z') }],
     ['empate1', { proposalsCloseAt: d('2026-11-25T12:00:00Z'), publishedAt: d('2026-11-09T12:00:00Z') }],
     ['empate2', { proposalsCloseAt: d('2026-11-25T12:00:00Z'), publishedAt: d('2026-11-09T12:00:00Z') }],
   ];
@@ -81,7 +82,7 @@ after(async () => {
 test('effectiveStatus (JS) e effectiveStatusCondition (SQL) concordam em todos os casos e status', async () => {
   const all: EffectiveStatus[] = ['published', 'receiving_proposals', 'closed', 'awarded', 'cancelled', 'suspended', 'unknown'];
   const todos = await db.select().from(s.opportunities).where(eq(s.opportunities.primarySourceId, sourceId));
-  assert.equal(todos.length, 11);
+  assert.equal(todos.length, 12);
   for (const status of all) {
     const rows = await db.select({ id: s.opportunities.id }).from(s.opportunities).where(sql`${s.opportunities.primarySourceId} = ${sourceId} and ${effectiveStatusCondition([status], NOW)}`);
     const esperados = todos.filter((o) => effectiveStatus(o, NOW) === status).map((o) => o.id).sort();
@@ -97,6 +98,7 @@ test('effectiveStatus (JS) e effectiveStatusCondition (SQL) concordam em todos o
     assert.deepEqual(hits, [effectiveStatus(o, NOW)], o.canonicalKey);
   }
   assert.equal(effectiveStatus(todos.find((o) => o.id === ids.limite)!, NOW), 'closed');
+  assert.equal(effectiveStatus(todos.find((o) => o.id === ids.vencida)!, NOW), 'closed', 'receiving_proposals com prazo vencido');
 });
 
 test('listagem: filtro por situação efetiva e respostas válidas no contrato', async () => {
@@ -105,7 +107,7 @@ test('listagem: filtro por situação efetiva e respostas válidas no contrato',
   assert.deepEqual(abertas.items.map((i) => i.id), [ids.aberta2, ids.aberta1, ...[ids.empate1!, ids.empate2!].sort()]);
   assert.ok(abertas.items.every((i) => i.effectiveStatus === 'receiving_proposals' && i.sourceKey === KEY));
   const encerradas = await listOpportunities(db, q('status=closed'), NOW);
-  assert.deepEqual(encerradas.items.map((i) => i.id).sort(), [ids.limite, ids.encerrada].sort());
+  assert.deepEqual(encerradas.items.map((i) => i.id).sort(), [ids.limite, ids.encerrada, ids.vencida].sort());
   const varias = await listOpportunities(db, q('status=awarded,cancelled'), NOW);
   assert.deepEqual(varias.items.map((i) => i.id).sort(), [ids.homologada, ids.cancelada].sort());
   assert.doesNotThrow(() => opportunityPage.parse(abertas));
@@ -146,7 +148,7 @@ test('paginação por cursor: percorre tudo sem repetir nem pular, nas duas orde
       paginas += 1;
     } while (cursor && paginas < 10);
     assert.equal(paginas, 4, sort);
-    assert.equal(new Set(vistos).size, 11, `${sort}: sem repetição`);
+    assert.equal(new Set(vistos).size, 12, `${sort}: sem repetição`);
     const todos = await listOpportunities(db, q(`sort=${sort}&limit=100`), NOW);
     assert.deepEqual(vistos, todos.items.map((i) => i.id), `${sort}: mesma ordem`);
     assert.equal(todos.nextCursor, null);

@@ -32,7 +32,8 @@ export async function listRadar(db: Db, companyId: string, q: RadarQuery, now = 
     .as('best');
 
   const closeKey = sql<string>`coalesce(${opportunities.proposalsCloseAt}, 'infinity'::timestamptz)`;
-  const where: SQL[] = opportunityFilters(q, now);
+  // Radar só mostra o que ainda recebe proposta, salvo filtro de situação explícito.
+  const where: SQL[] = opportunityFilters({ ...q, status: q.status ?? ['published', 'receiving_proposals'] }, now);
   where.push(sql`${best.score} >= ${q.minScore}`);
   if (q.categories) where.push(sql`${best.primaryCategory} in (${sql.join(q.categories.map((c) => sql`${c}`), sql`, `)})`);
   if (!q.includeDiscarded) where.push(sql`${opportunityTrackings.discardedAt} is null`);
