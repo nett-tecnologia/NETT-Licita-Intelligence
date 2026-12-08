@@ -19,6 +19,7 @@ import * as s from '../db/schema';
 import { enqueueWith } from '../jobs/enqueue';
 import { log } from '../jobs/registry';
 import type { SyncableConnector } from './connector';
+import { PNCP_SOURCE_KEY } from './pncp/connector';
 import { contentHashOf } from './pncp/normalize';
 import { buildSearchText, upsertSearchText } from './read/search-index';
 
@@ -83,12 +84,20 @@ export async function normalizeSourceRecord(deps: NormalizeDeps, sourceRecordId:
       sessionAt: data(result.opportunity.sessionAt),
     };
     const [anterior] = await db
-      .select({ id: s.opportunities.id, contentHash: s.opportunities.contentHash, meEppBenefit: s.opportunities.meEppBenefit })
+      .select({ id: s.opportunities.id, contentHash: s.opportunities.contentHash, meEppBenefit: s.opportunities.meEppBenefit, primarySourceId: s.opportunities.primarySourceId })
       .from(s.opportunities)
       .where(eq(s.opportunities.canonicalKey, o.canonicalKey))
       .for('update');
     // Registro só com a listagem (sem itens): o benefício ME/EPP é derivado dos itens e não pode voltar a
     // 'unknown' por falta deles. Preserva o já calculado e re-deriva o hash de forma determinística.
+    // ADR-020: a oportunidade já existe por OUTRA fonte e esta não é o PNCP → o PNCP (ou a 1ª fonte) vence;
+    // o registro só conta como visto. Se esta é o PNCP e a primária era outra, o PNCP assume como primária.
+    if (anterior && anterior.primarySourceId !== r.sourceId && rec.sourceKey !== PNCP_SOURCE_KEY) {
+      await db.update(s.opportunities).set({ lastSeenAt: sql`now()` }).where(eq(s.opportunities.id, anterior.id));
+      await marcar({ normalizationStatus: 'normalized', normalizationError: 'secondary_source', opportunityId: anterior.id });
+      await client.query('commit');
+      return { status: 'normalized', opportunityId: anterior.id, created: false, contentChanged: false, newDocuments: 0, items: null };
+    }
     const payloadTemItens = Array.isArray((r.payload as { itens?: unknown } | null)?.itens);
     if (!payloadTemItens && anterior && o.meEppBenefit === 'unknown' && anterior.meEppBenefit !== 'unknown') {
       o.meEppBenefit = anterior.meEppBenefit;
@@ -100,7 +109,7 @@ export async function normalizeSourceRecord(deps: NormalizeDeps, sourceRecordId:
       .values(valores)
       .onConflictDoUpdate({
         target: s.opportunities.canonicalKey,
-        set: { ...o, lastSeenAt: sql`now()`, updatedAt: sql`now()` },
+        set: { ...o, ...(rec.sourceKey === PNCP_SOURCE_KEY ? { primarySourceId: r.sourceId } : {}), lastSeenAt: sql`now()`, updatedAt: sql`now()` },
       })
       .returning({ id: s.opportunities.id });
     const opportunityId = salva!.id;
@@ -116,10 +125,12 @@ export async function normalizeSourceRecord(deps: NormalizeDeps, sourceRecordId:
       for (const item of result.items) {
         const i = { ...item, awardedAt: data(item.awardedAt) };
         const { awardedUnitValue: _a, awardedSupplierCnpj: _b, awardedSupplierName: _c, awardedAt: _d, ...estimativa } = i;
+        // T-214: resultado homologado novo atualiza o item; ausência de resultado nesta versão não apaga o já gravado.
+        const resultado = i.awardedUnitValue !== null ? { awardedUnitValue: i.awardedUnitValue, awardedSupplierCnpj: i.awardedSupplierCnpj, awardedSupplierName: i.awardedSupplierName, awardedAt: i.awardedAt } : {};
         await db
           .insert(s.opportunityItems)
           .values({ ...i, opportunityId })
-          .onConflictDoUpdate({ target: [s.opportunityItems.opportunityId, s.opportunityItems.number], set: estimativa });
+          .onConflictDoUpdate({ target: [s.opportunityItems.opportunityId, s.opportunityItems.number], set: { ...estimativa, ...resultado } });
       }
       const numeros = result.items.map((i) => i.number);
       await db

@@ -416,6 +416,34 @@ test('T-213: feed proposals usa cursor próprio (v2), não mexe no de updates e 
   await drainNormalize();
 });
 
+test('T-205/ADR-020: segunda fonte com a mesma chave não sobrescreve a primária, só marca visto', async () => {
+  const k = normalizePncp(fx[0]);
+  if ('skip' in k) throw new Error(k.skip);
+  const [antes] = await db().select().from(s.opportunities).where(eq(s.opportunities.canonicalKey, k.opportunity.canonicalKey));
+  assert.ok(antes, 'oportunidade criada pelos testes anteriores');
+  const outra = new FakeConnector();
+  (outra as { key: string }).key = `cg_t${run}`.slice(0, 40);
+  outra.enrich = undefined as never;
+  outra.pages = [[{ externalId: fx[0].compra.numeroControlePNCP, payload: { compra: { ...fx[0].compra, objetoCompra: 'TEXTO DA OUTRA FONTE' } } }]];
+  const d = { pool, boss, connectors: new Map<string, SyncableConnector>([[outra.key, outra]]) };
+  await syncSource(d, { sourceKey: outra.key, mode: 'backfill' });
+  for (;;) {
+    const jobs = await boss.fetch<{ sourceRecordId: string }>('source.normalize', { batchSize: 50 });
+    if (!jobs.length) break;
+    for (const j of jobs) {
+      await normalizeSourceRecord(d, j.data.sourceRecordId);
+      await boss.complete('source.normalize', j.id);
+    }
+  }
+  const [depois] = await db().select().from(s.opportunities).where(eq(s.opportunities.id, antes!.id));
+  assert.equal(depois!.objectDescription, antes!.objectDescription, 'primária vence');
+  assert.equal(depois!.primarySourceId, antes!.primarySourceId);
+  assert.ok(depois!.lastSeenAt >= antes!.lastSeenAt);
+  const [rec] = await db().select().from(s.sourceRecords).innerJoin(s.sources, eq(s.sources.id, s.sourceRecords.sourceId)).where(eq(s.sources.key, outra.key));
+  assert.equal(rec!.source_records.opportunityId, antes!.id);
+  assert.equal(rec!.source_records.normalizationError, 'secondary_source');
+});
+
 test('handler registrado: source.sync e source.normalize via JobRegistry', async () => {
   fake.pages = [[]];
   const reg = buildRegistry({ pool, boss, connectors: new Map([[KEY, fake]]) });

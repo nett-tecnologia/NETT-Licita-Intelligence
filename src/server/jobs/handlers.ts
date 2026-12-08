@@ -7,6 +7,7 @@ import type { PgBoss } from 'pg-boss';
 import { JOB_DEFAULTS } from '@/contracts/jobs';
 import type { SyncableConnector } from '../sources/connector';
 import { markNormalizationError, normalizeSourceRecord } from '../sources/normalize-record';
+import { ComprasGovConnector } from '../sources/comprasgov/connector';
 import { PncpConnector } from '../sources/pncp/connector';
 import { enrichSourceRecord, recordEnrichGaveUp } from '../sources/enrich';
 import { syncSource, type SyncLimits } from '../sources/sync';
@@ -35,7 +36,14 @@ export function defaultConnectors(): ReadonlyMap<string, SyncableConnector> {
     .map(Number)
     .filter((n) => Number.isInteger(n) && n > 0);
   const pncp = new PncpConnector({ modalities });
-  return new Map([[pncp.key, pncp]]);
+  const map = new Map<string, SyncableConnector>([[pncp.key, pncp]]);
+  // T-205 (ADR-020): Compras.gov.br funde pela chave do PNCP. Desligável com COMPRASGOV_MODALITIES vazio.
+  const cg = (process.env.COMPRASGOV_MODALITIES ?? '3,5,6').split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  if (cg.length) {
+    const comprasgov = new ComprasGovConnector({ modalities: cg });
+    map.set(comprasgov.key, comprasgov);
+  }
+  return map;
 }
 
 export function buildRegistry(deps: HandlerDeps): JobRegistry {
@@ -101,6 +109,8 @@ export function sourceSchedules(env: Record<string, string | undefined> = proces
   const backfill = env.SOURCE_BACKFILL_CRON ?? '17 4 * * *';
   if (incremental) out.push({ name: 'source.sync', cron: incremental, data: { sourceKey: 'pncp', mode: 'incremental' } });
   if (backfill) out.push({ name: 'source.sync', cron: backfill, data: { sourceKey: 'pncp', mode: 'backfill' } });
+  const comprasgov = env.SOURCE_COMPRASGOV_CRON ?? '47 */3 * * *';
+  if (comprasgov) out.push({ name: 'source.sync', cron: comprasgov, data: { sourceKey: 'comprasgov', mode: 'incremental' } });
   if (proposals) out.push({ name: 'source.sync', cron: proposals, data: { sourceKey: 'pncp', mode: 'incremental', feed: 'proposals' } });
   return out;
 }
