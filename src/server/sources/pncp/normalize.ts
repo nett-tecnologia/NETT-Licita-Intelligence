@@ -54,6 +54,19 @@ const itemSchema = z.looseObject({
   tipoBeneficio: numero,
   catalogoCodigoItem: z.union([z.string(), z.number()]).nullish(),
   ncmNbsCodigo: texto,
+  temResultado: z.boolean().nullish(),
+  /** T-214: resultados homologados do item, anexados pelo `enrich` (GET …/itens/{n}/resultados). */
+  resultados: z
+    .array(
+      z.looseObject({
+        niFornecedor: texto,
+        nomeRazaoSocialFornecedor: texto,
+        valorUnitarioHomologado: numero,
+        dataResultado: texto,
+        dataCancelamento: texto,
+      }),
+    )
+    .nullish(),
 });
 
 const arquivoSchema = z.looseObject({
@@ -80,6 +93,19 @@ const limpar = (v: string | null | undefined): string | null => {
 };
 
 /** number → decimal string (até 4 casas), sem notação científica nem erro de ponto flutuante visível. */
+/** T-214: primeiro resultado homologado válido (não cancelado, valor > 0) → campos `awarded*` do item. */
+function vencedor(resultados: Array<{ niFornecedor?: string | null; nomeRazaoSocialFornecedor?: string | null; valorUnitarioHomologado?: number | null; dataResultado?: string | null; dataCancelamento?: string | null }> | null | undefined) {
+  const r = (resultados ?? []).find((x) => !x.dataCancelamento && (x.valorUnitarioHomologado ?? 0) > 0);
+  if (!r) return { awardedUnitValue: null, awardedSupplierCnpj: null, awardedSupplierName: null, awardedAt: null };
+  const doc = (r.niFornecedor ?? '').replace(/\D/g, '');
+  return {
+    awardedUnitValue: toDecimal(r.valorUnitarioHomologado),
+    awardedSupplierCnpj: doc.length === 14 ? doc : null, // CPF de pessoa física não é guardado (dado pessoal)
+    awardedSupplierName: doc.length === 14 ? limpar(r.nomeRazaoSocialFornecedor) : null,
+    awardedAt: toIsoBrasilia(r.dataResultado),
+  };
+}
+
 export function toDecimal(v: number | null | undefined): string | null {
   if (typeof v !== 'number' || !Number.isFinite(v)) return null;
   return v.toFixed(4).replace(/\.?0+$/, '') || '0';
@@ -198,10 +224,7 @@ export function normalizePncp(payload: unknown): NormalizeResult {
           judgingCriterion: limpar(i.criterioJulgamentoNome),
           meEppBenefit: beneficioItem(i.tipoBeneficio),
           catalogCode: limpar(i.catalogoCodigoItem == null ? null : String(i.catalogoCodigoItem)) ?? limpar(i.ncmNbsCodigo),
-          awardedUnitValue: null,
-          awardedSupplierCnpj: null,
-          awardedSupplierName: null,
-          awardedAt: null,
+          ...vencedor(i.resultados),
         });
       })
     : null;

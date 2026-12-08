@@ -113,3 +113,23 @@ test('T-213: feed de propostas — cursor próprio, horizonte, retomada e troca 
   assert.deepEqual(updates.cursorFrom(null), ini);
   assert.equal(updates.forFeed('proposals'), updates);
 });
+
+test('T-214: resultado homologado do item vira awarded* (só PJ; cancelado e valor zero ignorados)', () => {
+  const base = fixtures[0]!;
+  const item = { ...(base.itens?.[0] as object), numeroItem: 1, temResultado: true };
+  const comResultado = (resultados: unknown[]) => ok(normalizePncp({ ...base, itens: [{ ...item, resultados }] })).items[0]!;
+  const vencido = comResultado([
+    { niFornecedor: '11111111000111', nomeRazaoSocialFornecedor: 'Cancelada', valorUnitarioHomologado: 10, dataResultado: '2026-11-01', dataCancelamento: '2026-11-05' },
+    { niFornecedor: '48042994000135', nomeRazaoSocialFornecedor: 'PDN COMERCIO E SERVICOS ELETRONICOS LTDA', valorUnitarioHomologado: 232, dataResultado: '2026-11-12', dataCancelamento: null },
+  ]);
+  assert.equal(vencido.awardedUnitValue, '232');
+  assert.equal(vencido.awardedSupplierCnpj, '48042994000135');
+  assert.equal(vencido.awardedSupplierName, 'PDN COMERCIO E SERVICOS ELETRONICOS LTDA');
+  assert.ok(vencido.awardedAt?.startsWith('2026-11-12'));
+  const pf = comResultado([{ niFornecedor: '12345678901', nomeRazaoSocialFornecedor: 'Fulano', valorUnitarioHomologado: 5, dataResultado: '2026-11-12' }]);
+  assert.equal(pf.awardedUnitValue, '5');
+  assert.equal(pf.awardedSupplierCnpj, null, 'CPF não é guardado');
+  assert.equal(pf.awardedSupplierName, null);
+  const sem = comResultado([]);
+  assert.equal(sem.awardedUnitValue, null);
+});

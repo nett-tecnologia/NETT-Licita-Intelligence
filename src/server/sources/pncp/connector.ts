@@ -21,6 +21,7 @@ export const PNCP_SOURCE_KEY = 'pncp';
 export const PAGE_SIZE = 50; // máximo aceito pela API de consulta
 const ITENS_POR_PAGINA = 100;
 const MAX_PAGINAS_ITENS = 20;
+export const MAX_RESULTADOS_POR_COMPRA = Number(process.env.PNCP_MAX_RESULTS_PER_PURCHASE ?? 30);
 
 const dia = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 export const pncpCursor = z.object({
@@ -223,6 +224,18 @@ export class PncpConnector implements SyncableConnector {
       if (lote.length < ITENS_POR_PAGINA) break;
     }
     const arquivos = await pncpGet<unknown[]>(`${raiz}/arquivos`, { ttlMs: 10 * 60_000 });
+    // T-214: preço homologado dos itens com resultado (alimenta /prices). Limite por compra para não estourar a cota.
+    let consultas = 0;
+    for (const item of itens as Array<{ numeroItem?: number; temResultado?: boolean; resultados?: unknown }>) {
+      if (!item.temResultado || typeof item.numeroItem !== 'number' || consultas >= MAX_RESULTADOS_POR_COMPRA) continue;
+      consultas += 1;
+      try {
+        item.resultados = await pncpGet<unknown[]>(`${raiz}/itens/${item.numeroItem}/resultados`, { ttlMs: 60 * 60_000 });
+      } catch (error) {
+        // Sem resultado agora não impede a oportunidade; o item fica sem preço homologado até a próxima releitura.
+        if (!(error instanceof AppError && error.code === 'NOT_FOUND')) throw error;
+      }
+    }
     return { ...base, itens, arquivos } as PncpPayload;
   }
 
