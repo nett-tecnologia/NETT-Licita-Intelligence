@@ -11,7 +11,8 @@ import {
   IconMapPin,
   IconSparkles,
 } from '@/components/icons';
-import { calcularAderencia } from '@/lib/plataforma/aderencia';
+import { calcularAderencia, type Aderencia } from '@/lib/plataforma/aderencia';
+import { carregarDaBase, NaoEncontrada } from '@/lib/plataforma/compra-base';
 import { brl, brlCompacto, cnpjFormatado, dataHora, tituloProprio } from '@/lib/plataforma/formato';
 import { palavrasChave } from '@/lib/plataforma/texto';
 import type { CompraCompleta } from '@/lib/pncp/compra';
@@ -31,7 +32,8 @@ const consultaPreco = (descricao: string) => palavrasChave(descricao).slice(0, 3
 const exclusivoMeEpp = (item: ItemCompra) => /exclusiva/i.test(item.beneficio ?? '');
 
 export function OportunidadeView({ cnpj, ano, seq }: { cnpj: string; ano: string; seq: string }) {
-  const { ws, pronto, adicionarAoPipeline } = useWorkspace();
+  const { ws, pronto, adicionarAoPipeline, companyId } = useWorkspace();
+  const [aderenciaServidor, setAderenciaServidor] = useState<Aderencia | null>(null);
   const [estado, setEstado] = useState<Estado>({ fase: 'carregando' });
   const [tentativa, setTentativa] = useState(0);
   const [itensVisiveis, setItensVisiveis] = useState(12);
@@ -39,20 +41,25 @@ export function OportunidadeView({ cnpj, ano, seq }: { cnpj: string; ano: string
   useEffect(() => {
     const controle = new AbortController();
     setEstado({ fase: 'carregando' });
-    fetch(`/api/pncp/compra/${cnpj}/${ano}/${seq}`, { signal: controle.signal })
-      .then(async (res) => {
-        const corpo = (await res.json()) as CompraCompleta & { error?: { message: string; hint?: string } };
-        if (!res.ok || corpo.error) setEstado({ fase: 'erro', mensagem: corpo.error?.message ?? 'Não foi possível carregar a contratação.', dica: corpo.error?.hint });
-        else setEstado({ fase: 'pronto', dados: corpo });
+    carregarDaBase(`pncp:${cnpj}-${ano}-${seq}`, companyId, controle.signal)
+      .then(({ dados, aderencia: nota }) => {
+        setAderenciaServidor(nota);
+        setEstado({ fase: 'pronto', dados });
       })
       .catch((erro: Error) => {
-        if (erro.name !== 'AbortError') setEstado({ fase: 'erro', mensagem: 'Falha de comunicação com o servidor.' });
+        if (erro.name === 'AbortError') return;
+        if (erro instanceof NaoEncontrada)
+          setEstado({ fase: 'erro', mensagem: 'Esta contratação ainda não está na base da Nett.', dica: 'A coleta do PNCP roda a cada hora; consulte o link do PNCP enquanto isso.' });
+        else setEstado({ fase: 'erro', mensagem: erro.message || 'Falha de comunicação com o servidor.' });
       });
     return () => controle.abort();
-  }, [cnpj, ano, seq, tentativa]);
+  }, [cnpj, ano, seq, tentativa, companyId]);
 
   const dados = estado.fase === 'pronto' ? estado.dados : null;
-  const aderencia = useMemo(() => (dados && pronto ? calcularAderencia(dados.oportunidade, ws.perfil) : null), [dados, pronto, ws.perfil]);
+  const aderencia = useMemo(
+    () => aderenciaServidor ?? (dados && pronto ? calcularAderencia(dados.oportunidade, ws.perfil) : null),
+    [aderenciaServidor, dados, pronto, ws.perfil],
+  );
   const noPipeline = ws.pipeline.some((card) => card.id === `${cnpj}-${ano}-${seq}`);
 
   const voltar = (
@@ -246,7 +253,7 @@ export function OportunidadeView({ cnpj, ano, seq }: { cnpj: string; ano: string
                       : 'Baixa aderência ao perfil atual.'}
                 </p>
               </div>
-              <DecomposicaoNota item={{ ...op, termos: [], aderencia, valorStatus: 'ok' }} />
+              <DecomposicaoNota item={{ ...op, termos: [], aderencia, valorStatus: 'ok', etapaPipeline: null }} />
             </Painel>
           ) : null}
 

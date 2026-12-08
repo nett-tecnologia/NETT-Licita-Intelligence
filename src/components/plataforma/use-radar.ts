@@ -1,140 +1,93 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { calcularAderencia, type Aderencia } from '@/lib/plataforma/aderencia';
-import type { OportunidadeRadar, RadarResposta } from '@/lib/pncp/radar';
+import type { RadarItem } from '@/contracts/api';
+import { aderenciaDe, oportunidadeDe } from '@/lib/plataforma/api-map';
+import type { Aderencia } from '@/lib/plataforma/aderencia';
+import type { OportunidadeRadar } from '@/lib/pncp/radar';
 import { useWorkspace } from './workspace-provider';
 
 export type ItemRadar = OportunidadeRadar & {
   aderencia: Aderencia;
   valorStatus: 'ok' | 'carregando' | 'indisponivel';
+  /** Etapa no pipeline, se já acompanhada. */
+  etapaPipeline: RadarItem['trackingStage'];
 };
+
+type RespostaRadar = { fonte: 'base'; oportunidades: OportunidadeRadar[]; avisos: string[] };
 
 type EstadoRadar =
   | { fase: 'carregando' }
-  | { fase: 'pronto'; resposta: RadarResposta; buscadoEm: number }
+  | { fase: 'pronto'; resposta: RespostaRadar; buscadoEm: number }
   | { fase: 'erro'; mensagem: string; dica?: string };
 
-/*
- * Cache do lado do cliente, no escopo do módulo: navegar Painel → Radar →
- * Painel não refaz a busca. Os valores estimados ficam num mapa separado
- * porque chegam depois, em lotes.
+const MAX_PAGINAS = 4;
+
+/**
+ * Radar da empresa (T-404): lê /api/v1/companies/{cid}/radar — oportunidades já coletadas do PNCP e pontuadas
+ * pelo perfil de busca no servidor (worker). Sem consulta ao PNCP a partir do navegador.
  */
-const respostas = new Map<string, { resposta: RadarResposta; buscadoEm: number }>();
-const valores = new Map<string, number | null>();
-const valoresFalhos = new Set<string>();
-const VALIDADE_CACHE_MS = 10 * 60_000;
-const LOTE_VALORES = 6;
-const MAX_VALORES = 42;
-
-export function chaveRadar(termos: string[], ufs: string[], modalidades: number[]): string {
-  const params = new URLSearchParams();
-  params.set('termos', termos.join(','));
-  if (ufs.length) params.set('ufs', [...ufs].sort().join(','));
-  if (modalidades.length) params.set('modalidades', [...modalidades].sort((a, b) => a - b).join(','));
-  return params.toString();
-}
-
 export function useRadar() {
-  const { ws, pronto } = useWorkspace();
-  const { perfil } = ws;
-  const chave = chaveRadar(perfil.termos, perfil.ufs, perfil.modalidades);
-
+  const { pronto, companyId, perfilId } = useWorkspace();
   const [estado, setEstado] = useState<EstadoRadar>({ fase: 'carregando' });
-  const [versaoValores, setVersaoValores] = useState(0);
+  const [itensApi, setItensApi] = useState<RadarItem[]>([]);
   const [recarga, setRecarga] = useState(0);
 
   useEffect(() => {
     if (!pronto) return;
-    if (perfil.termos.length === 0) {
-      setEstado({ fase: 'erro', mensagem: 'O perfil não tem termos de busca.', dica: 'Cadastre em Perfil os produtos ou serviços que a empresa fornece.' });
+    if (!companyId) {
+      setEstado({ fase: 'erro', mensagem: 'Nenhuma empresa selecionada.', dica: 'Peça acesso a um administrador Nett.' });
       return;
     }
-
-    const emCache = respostas.get(chave);
-    if (emCache && Date.now() - emCache.buscadoEm < VALIDADE_CACHE_MS && recarga === 0) {
-      setEstado({ fase: 'pronto', ...emCache });
+    if (!perfilId) {
+      setEstado({ fase: 'erro', mensagem: 'A empresa ainda não tem perfil de busca.', dica: 'Cadastre em Perfil os produtos ou serviços que a empresa fornece.' });
       return;
     }
-
     const controle = new AbortController();
     setEstado({ fase: 'carregando' });
-    fetch(`/api/radar?${chave}`, { signal: controle.signal })
-      .then(async (res) => {
-        const corpo = (await res.json()) as RadarResposta & { error?: { message: string; hint?: string } };
-        if (!res.ok || corpo.error) {
-          setEstado({ fase: 'erro', mensagem: corpo.error?.message ?? 'Não foi possível consultar o PNCP.', dica: corpo.error?.hint });
-          return;
-        }
-        const entrada = { resposta: corpo, buscadoEm: Date.now() };
-        respostas.set(chave, entrada);
-        setEstado({ fase: 'pronto', ...entrada });
-      })
-      .catch((erro: Error) => {
-        if (erro.name === 'AbortError') return;
-        setEstado({ fase: 'erro', mensagem: 'Falha de comunicação com o servidor.', dica: 'Verifique a conexão e tente novamente.' });
-      });
-    return () => controle.abort();
-  }, [chave, pronto, perfil.termos.length, recarga]);
-
-  const itens = useMemo<ItemRadar[]>(() => {
-    if (estado.fase !== 'pronto') return [];
-    const agora = Date.now();
-    const aoVivo = estado.resposta.fonte === 'pncp';
-    return estado.resposta.oportunidades
-      .map((op) => {
-        const comValor = { ...op, valorEstimado: op.valorEstimado ?? valores.get(op.id) ?? null };
-        return { ...comValor, aderencia: calcularAderencia(comValor, perfil, agora) };
-      })
-      .sort((a, b) => b.aderencia.nota - a.aderencia.nota)
-      .map((item, posicao) => {
-        // Só as MAX_VALORES primeiras têm o valor consultado; as demais mostram "—".
-        const aguardando = aoVivo && !valores.has(item.id) && !valoresFalhos.has(item.id) && posicao < MAX_VALORES;
-        const valorStatus: ItemRadar['valorStatus'] = item.valorEstimado !== null ? 'ok' : aguardando ? 'carregando' : 'indisponivel';
-        return { ...item, valorStatus };
-      });
-    // versaoValores força o recálculo quando um lote de valores chega.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [estado, perfil, versaoValores]);
-
-  // Valores estimados em lotes, dos mais aderentes para os menos.
-  useEffect(() => {
-    if (estado.fase !== 'pronto' || estado.resposta.fonte !== 'pncp') return;
-    let cancelado = false;
-    const pendentes = itens.filter((item) => item.valorStatus === 'carregando').map((item) => item.id);
-    if (pendentes.length === 0) return;
-
     (async () => {
-      for (let indice = 0; indice < pendentes.length && !cancelado; indice += LOTE_VALORES) {
-        const lote = pendentes.slice(indice, indice + LOTE_VALORES);
-        try {
-          const res = await fetch(`/api/pncp/valores?ids=${lote.join(',')}`);
-          const corpo = (await res.json()) as { valores: Record<string, number | null>; falhas: string[] };
-          for (const [id, valor] of Object.entries(corpo.valores ?? {})) valores.set(id, valor);
-          for (const id of corpo.falhas ?? []) valoresFalhos.add(id);
-        } catch {
-          lote.forEach((id) => valoresFalhos.add(id));
+      try {
+        const todos: RadarItem[] = [];
+        let cursor: string | null = null;
+        for (let pagina = 0; pagina < MAX_PAGINAS; pagina++) {
+          const params = new URLSearchParams({ limit: '100', status: 'published,receiving_proposals' });
+          if (cursor) params.set('cursor', cursor);
+          const res = await fetch(`/api/v1/companies/${companyId}/radar?${params}`, { signal: controle.signal, cache: 'no-store' });
+          const corpo = await res.json();
+          if (!res.ok) throw new Error(corpo?.error?.message ?? 'Não foi possível carregar o radar.');
+          todos.push(...(corpo.items as RadarItem[]));
+          cursor = corpo.nextCursor;
+          if (!cursor) break;
         }
-        if (!cancelado) setVersaoValores((versao) => versao + 1);
+        setItensApi(todos);
+        const avisos = todos.length === 0 ? ['Nenhuma oportunidade pontuada ainda. A coleta do PNCP e a pontuação rodam no servidor a cada hora.'] : [];
+        setEstado({ fase: 'pronto', resposta: { fonte: 'base', oportunidades: [], avisos }, buscadoEm: Date.now() });
+      } catch (erro) {
+        if ((erro as Error).name === 'AbortError') return;
+        setEstado({ fase: 'erro', mensagem: (erro as Error).message || 'Falha de comunicação com o servidor.', dica: 'Verifique a conexão e tente novamente.' });
       }
     })();
+    return () => controle.abort();
+  }, [pronto, companyId, perfilId, recarga]);
 
-    return () => {
-      cancelado = true;
-    };
-    // Só dispara quando uma nova resposta do radar chega, não a cada lote.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [estado]);
+  const itens = useMemo<ItemRadar[]>(
+    () =>
+      estado.fase !== 'pronto'
+        ? []
+        : itensApi.map((i) => {
+            const op = oportunidadeDe(i.opportunity);
+            return {
+              ...op,
+              termos: [],
+              aderencia: aderenciaDe(i.match),
+              valorStatus: op.valorEstimado !== null ? 'ok' : 'indisponivel',
+              etapaPipeline: i.trackingStage,
+            };
+          }),
+    [estado, itensApi],
+  );
 
-  const recarregar = useCallback(() => {
-    respostas.delete(chave);
-    setRecarga((valor) => valor + 1);
-  }, [chave]);
+  const recarregar = useCallback(() => setRecarga((v) => v + 1), []);
 
-  return {
-    estado,
-    itens,
-    recarregar,
-    carregandoValores: itens.some((item) => item.valorStatus === 'carregando'),
-  };
+  return { estado, itens, recarregar, carregandoValores: false };
 }

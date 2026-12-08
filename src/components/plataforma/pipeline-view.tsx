@@ -11,7 +11,7 @@ import { useWorkspace } from './workspace-provider';
 import { botaoPrimario, botaoSecundario, ChipPrazo, Kpi, LinhasEsqueleto, PageHeader, Vazio } from './ui';
 
 export function PipelineView() {
-  const { ws, pronto, moverCard, limparExemplos } = useWorkspace();
+  const { ws, pronto, moverCard } = useWorkspace();
   const [arrastando, setArrastando] = useState<string | null>(null);
   const [sobre, setSobre] = useState<EtapaId | null>(null);
   const [aberto, setAberto] = useState<string | null>(null);
@@ -28,7 +28,6 @@ export function PipelineView() {
   const ganhas = ws.pipeline.filter((card) => card.resultado === 'ganha');
   const perdidas = ws.pipeline.filter((card) => card.resultado === 'perdida');
   const ativas = ws.pipeline.filter((card) => ETAPAS_ATIVAS.includes(card.etapa));
-  const temExemplos = ws.pipeline.some((card) => card.exemplo);
   const cardAberto = ws.pipeline.find((card) => card.id === aberto) ?? null;
 
   return (
@@ -39,11 +38,6 @@ export function PipelineView() {
         descricao="Da triagem ao resultado: arraste os cards entre as etapas ou abra um card para registrar proposta, notas e resultado."
         acoes={
           <>
-            {temExemplos ? (
-              <button type="button" onClick={limparExemplos} className={botaoSecundario}>
-                <IconTrash size={16} /> Remover exemplos
-              </button>
-            ) : null}
             <Link href="/radar" className={botaoPrimario}>
               <IconRadar size={16} /> Buscar no radar
             </Link>
@@ -74,12 +68,6 @@ export function PipelineView() {
             />
           </div>
 
-          {temExemplos ? (
-            <p className="mb-4 rounded-xl bg-nett-gold/10 px-4 py-2.5 text-xs text-nett-gold-light">
-              Os cards marcados como <strong>exemplo</strong> são editais reais do PNCP colocados aqui para demonstração.
-              Remova-os quando começar a usar o seu pipeline.
-            </p>
-          ) : null}
 
           {ws.pipeline.length === 0 ? (
             <Vazio

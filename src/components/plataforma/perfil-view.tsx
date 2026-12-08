@@ -75,7 +75,7 @@ function CampoTags({
 }
 
 export function PerfilView() {
-  const { ws, pronto, salvarPerfil, reiniciar } = useWorkspace();
+  const { ws, pronto, salvarPerfil } = useWorkspace();
   const [form, setForm] = useState<Perfil>(ws.perfil);
   const [salvo, setSalvo] = useState(false);
   const [confirmarReset, setConfirmarReset] = useState(false);
@@ -234,33 +234,6 @@ export function PerfilView() {
         </Painel>
       </div>
 
-      <div className="mt-8 flex flex-col gap-3 rounded-2xl border border-nett-text/20 bg-nett-surface p-5 sm:flex-row sm:items-center">
-        <div className="flex-1">
-          <p className="text-sm font-medium text-nett-text">Restaurar dados de demonstração</p>
-          <p className="text-xs text-nett-text-muted">Apaga pipeline, documentos e perfil deste navegador e recria o cenário de exemplo.</p>
-        </div>
-        {confirmarReset ? (
-          <div className="flex gap-2">
-            <button type="button" onClick={() => setConfirmarReset(false)} className={botaoSecundario}>
-              Cancelar
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                reiniciar();
-                setConfirmarReset(false);
-              }}
-              className="inline-flex items-center gap-2 rounded-xl bg-nett-text px-4 py-2.5 text-sm font-medium text-nett-black hover:bg-nett-gold-light"
-            >
-              Sim, restaurar
-            </button>
-          </div>
-        ) : (
-          <button type="button" onClick={() => setConfirmarReset(true)} className={botaoSecundario}>
-            <IconRefresh size={16} /> Restaurar
-          </button>
-        )}
-      </div>
     </form>
   );
 }

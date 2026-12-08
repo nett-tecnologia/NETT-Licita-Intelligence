@@ -82,6 +82,7 @@ export function opportunityFilters(q: Omit<OpportunityListQuery, "sort" | "limit
   if (q.modalities) w.push(inArray(opportunities.modalityCode, q.modalities));
   if (q.status) w.push(effectiveStatusCondition(q.status, now));
   if (q.sourceKey) w.push(eq(sources.key, q.sourceKey));
+  if (q.canonicalKey) w.push(eq(opportunities.canonicalKey, q.canonicalKey));
   if (q.minValue !== undefined) w.push(sql`${opportunities.estimatedValue} >= ${q.minValue}::numeric`);
   if (q.maxValue !== undefined) w.push(sql`${opportunities.estimatedValue} <= ${q.maxValue}::numeric`);
   const from = dateOrNull(q.closesFrom, 'start');

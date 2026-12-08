@@ -37,7 +37,7 @@ function saudacao(): string {
 }
 
 export function PainelView() {
-  const { ws, pronto, escolherInicio } = useWorkspace();
+  const { ws, pronto } = useWorkspace();
   const { estado, itens } = useRadar();
   const router = useRouter();
 
@@ -86,33 +86,6 @@ export function PainelView() {
 
   return (
     <>
-      {/* Primeira visita: explorar com dados de exemplo ou testar do zero. */}
-      {pronto && !ws.inicio ? (
-        <section className="mb-6 flex flex-col gap-4 rounded-3xl border border-nett-gold/40 bg-nett-gold/10 p-5 sm:flex-row sm:items-center">
-          <div className="flex-1">
-            <p className="font-semibold text-nett-gold-light">Você está vendo uma empresa de exemplo</p>
-            <p className="mt-1 text-sm text-nett-gold-light/80">
-              O pipeline e os documentos já vêm preenchidos para mostrar a plataforma funcionando. O radar e os preços são
-              sempre dados reais do PNCP. Tudo fica salvo só no seu navegador.
-            </p>
-          </div>
-          <div className="flex shrink-0 flex-wrap gap-2">
-            <button type="button" onClick={() => escolherInicio('exemplo')} className="rounded-xl border border-nett-gold/40 bg-nett-surface px-4 py-2.5 text-sm font-medium text-nett-gold-light transition hover:bg-nett-gold/20">
-              Explorar o exemplo
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                escolherInicio('zero');
-                router.push('/perfil');
-              }}
-              className="rounded-xl bg-nett-gold px-4 py-2.5 text-sm font-semibold text-nett-black shadow-soft transition hover:bg-nett-gold-light"
-            >
-              Começar do zero com a minha empresa
-            </button>
-          </div>
-        </section>
-      ) : null}
 
       {/* Boas-vindas */}
       <section className="relative mb-6 overflow-hidden rounded-3xl bg-nett-black px-6 py-7 text-nett-text sm:px-8">

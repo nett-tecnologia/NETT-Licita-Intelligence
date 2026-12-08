@@ -16,7 +16,7 @@ type FiltroPrazo = 'todos' | 'curto' | 'confortavel';
 const POR_PAGINA = 15;
 
 export function RadarView() {
-  const { ws, pronto, adicionarAoPipeline, descartar, restaurarDescartadas } = useWorkspace();
+  const { ws, pronto, adicionarAoPipeline, descartar } = useWorkspace();
   const { estado, itens, recarregar, carregandoValores } = useRadar();
 
   const [busca, setBusca] = useState('');
@@ -25,8 +25,11 @@ export function RadarView() {
   const [prazo, setPrazo] = useState<FiltroPrazo>('todos');
   const [limite, setLimite] = useState(POR_PAGINA);
 
-  const noPipeline = useMemo(() => new Set(ws.pipeline.map((card) => card.id)), [ws.pipeline]);
-  const descartadas = useMemo(() => new Set(ws.descartadas), [ws.descartadas]);
+  const noPipeline = useMemo(
+    () => new Set([...ws.pipeline.map((card) => card.id), ...itens.filter((item) => item.etapaPipeline).map((item) => item.id)]),
+    [ws.pipeline, itens],
+  );
+  const [descartadas, setDescartadas] = useState<Set<string>>(() => new Set());
 
   const ufsDisponiveis = useMemo(() => [...new Set(itens.map((item) => item.uf).filter(Boolean))].sort(), [itens]);
 
@@ -83,13 +86,9 @@ export function RadarView() {
       {/* Resumo da varredura */}
       <div className="mb-4 flex flex-wrap items-center gap-2 text-xs">
         {resposta ? (
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-medium ${
-              resposta.fonte === 'pncp' ? 'bg-nett-gold/20 text-nett-gold-light' : 'bg-nett-gold-dark/30 text-nett-gold-light'
-            }`}
-          >
-            <span className={`size-1.5 rounded-full ${resposta.fonte === 'pncp' ? 'animate-pulse bg-nett-gold' : 'bg-nett-gold'}`} />
-            {resposta.fonte === 'pncp' ? 'Dados ao vivo do PNCP' : `Amostra de ${dataHora(resposta.capturadoEm)}`}
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-nett-gold/20 px-2.5 py-1 font-medium text-nett-gold-light">
+            <span className="size-1.5 rounded-full bg-nett-gold" />
+            Base Nett (coleta do PNCP) · atualizado {dataHora(new Date(estado.fase === 'pronto' ? estado.buscadoEm : Date.now()).toISOString())}
           </span>
         ) : null}
         {pronto
@@ -116,7 +115,7 @@ export function RadarView() {
         <div>
           <p className="mb-4 flex items-center gap-2 text-sm text-nett-text-muted" role="status">
             <IconRadar size={16} className="animate-spin text-nett-gold [animation-duration:2.4s]" />
-            Varrendo o PNCP pelos termos do perfil…
+            Carregando oportunidades pontuadas pelo perfil…
           </p>
           <LinhasEsqueleto linhas={6} altura="h-32" />
         </div>
@@ -192,10 +191,8 @@ export function RadarView() {
               <strong className="font-semibold text-nett-text">{filtrados.length}</strong> de {itens.length} oportunidades
               {carregandoValores ? ' · consultando valores estimados…' : ''}
             </p>
-            {ws.descartadas.length ? (
-              <button type="button" onClick={restaurarDescartadas} className={botaoFantasma}>
-                Restaurar {ws.descartadas.length} descartada(s)
-              </button>
+            {descartadas.size ? (
+              <span className={botaoFantasma}>{descartadas.size} descartada(s) nesta sessão</span>
             ) : null}
           </div>
 
@@ -227,8 +224,11 @@ export function RadarView() {
                   key={item.id}
                   item={item}
                   noPipeline={noPipeline.has(item.id)}
-                  onAdicionar={() => adicionarAoPipeline(item)}
-                  onDescartar={() => descartar(item.id)}
+                  onAdicionar={() => void adicionarAoPipeline(item)}
+                  onDescartar={() => {
+                    setDescartadas((atual) => new Set(atual).add(item.id));
+                    void descartar(item.id);
+                  }}
                 />
               ))}
               {filtrados.length > limite ? (

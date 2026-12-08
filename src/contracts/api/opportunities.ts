@@ -32,6 +32,8 @@ export const opportunityListQuery = z.object({
   /** Situação EFETIVA (ADR-018). */
   status: csv(opportunityStatus, 7),
   sourceKey: z.string().regex(/^[a-z0-9_]{2,40}$/).optional(),
+  /** 1.7.0. Chave canônica exata (ex.: `pncp:{cnpj}-{ano}-{seq}`) — localizar uma oportunidade vinda de link externo. */
+  canonicalKey: z.string().regex(/^[a-z0-9_]{2,20}:[A-Za-z0-9._-]{3,120}$/).optional(),
   /** Valor estimado; oportunidades sem valor (ou sigilosas) ficam fora quando há limite. */
   minValue: decimal.optional(),
   maxValue: decimal.optional(),

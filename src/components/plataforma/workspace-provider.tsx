@@ -1,145 +1,177 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { amostraOportunidades } from '@/lib/pncp/amostra';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type { SearchProfile } from '@/contracts';
+import type { TrackingView } from '@/contracts/api';
+import { useSessao } from '@/components/sessao/sessao-provider';
+import { cardDe, chaveDoId, documentoDe, perfilDe, STAGE_DE, type CertificadoApi } from '@/lib/plataforma/api-map';
 import type { Oportunidade } from '@/lib/pncp/types';
-import {
-  lerWorkspace,
-  novoCard,
-  renovarDocumento,
-  STORAGE_KEY,
-  uid,
-  workspaceInicial,
-  type CardPipeline,
-  type Documento,
-  type EtapaId,
-  type Perfil,
-  type Workspace,
-} from '@/lib/plataforma/workspace';
+import type { CardPipeline, Documento, EtapaId, Perfil, Workspace } from '@/lib/plataforma/workspace';
 
 type Acoes = {
-  salvarPerfil: (perfil: Perfil) => void;
-  adicionarAoPipeline: (op: Oportunidade, etapa?: EtapaId) => void;
-  removerDoPipeline: (id: string) => void;
-  moverCard: (id: string, etapa: EtapaId) => void;
-  atualizarCard: (id: string, patch: Partial<Pick<CardPipeline, 'notas' | 'valorProposta' | 'resultado' | 'analiseId'>>) => void;
-  limparExemplos: () => void;
-  descartar: (id: string) => void;
-  restaurarDescartadas: () => void;
-  salvarDocumento: (doc: Omit<Documento, 'id'> & { id?: string }) => void;
-  removerDocumento: (id: string) => void;
-  renovar: (id: string) => void;
-  reiniciar: () => void;
-  escolherInicio: (modo: 'exemplo' | 'zero') => void;
+  salvarPerfil: (perfil: Perfil) => Promise<void>;
+  adicionarAoPipeline: (op: Oportunidade, etapa?: EtapaId) => Promise<void>;
+  removerDoPipeline: (id: string) => Promise<void>;
+  moverCard: (id: string, etapa: EtapaId) => Promise<void>;
+  atualizarCard: (id: string, patch: Partial<Pick<CardPipeline, 'notas' | 'valorProposta' | 'resultado'>>) => Promise<void>;
+  descartar: (id: string) => Promise<void>;
+  recarregar: () => void;
 };
 
-type Contexto = { ws: Workspace; pronto: boolean } & Acoes;
+type Contexto = {
+  ws: Workspace;
+  pronto: boolean;
+  /** Mensagem do último erro de gravação (para exibir na tela), ou null. */
+  erro: string | null;
+  /** Perfil de busca ativo usado no radar, ou null se a empresa não tem perfil. */
+  perfilId: string | null;
+  companyId: string | null;
+} & Acoes;
 
 const WorkspaceContext = createContext<Contexto | null>(null);
 
+const VAZIO: Workspace = {
+  versao: 1,
+  perfil: { empresa: '', cnpj: '', porte: 'ME', termos: [], termosExcluir: [], ufs: [], modalidades: [], valorMin: null, valorMax: null },
+  pipeline: [],
+  documentos: [],
+  descartadas: [],
+  criadoEm: new Date(0).toISOString(),
+  inicio: 'zero',
+};
+
+async function api<T>(url: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(url, { cache: 'no-store', ...init, headers: { ...(init?.body ? { 'content-type': 'application/json' } : {}), ...init?.headers } });
+  if (r.status === 204) return undefined as T;
+  const corpo = await r.json().catch(() => null);
+  if (!r.ok) throw new Error(corpo?.error?.message ?? `Falha (${r.status}).`);
+  return corpo as T;
+}
+
+const decimal = (n: number | null) => (n === null ? null : n.toFixed(2));
+
 /**
- * Pipeline de exemplo montado com editais REAIS da amostra do PNCP, marcados
- * como exemplo e removíveis em um clique. Sem isso a primeira visita mostraria
- * um kanban vazio — pouco útil para entender o produto.
+ * Estado da plataforma vindo do banco (T-404/T-406): perfil de busca, pipeline e cofre da empresa atual.
+ * Substitui o workspace do localStorage do LicitaFlow, mantendo a mesma forma para as telas.
  */
-function pipelineDeExemplo(agora: number): CardPipeline[] {
-  const etapas: EtapaId[] = ['triagem', 'triagem', 'analise', 'documentacao', 'proposta', 'disputa', 'resultado'];
-  return amostraOportunidades.slice(0, etapas.length).map((op, indice) => {
-    const card = novoCard(op, etapas[indice], agora - (etapas.length - indice) * 3_600_000 * 9);
-    card.exemplo = true;
-    if (etapas[indice] === 'proposta' || etapas[indice] === 'disputa') {
-      card.valorProposta = op.valorEstimado ? Math.round(op.valorEstimado * 0.88) : null;
-    }
-    if (etapas[indice] === 'resultado') {
-      card.resultado = 'ganha';
-      card.valorProposta = op.valorEstimado ? Math.round(op.valorEstimado * 0.84) : null;
-    }
-    return card;
-  });
-}
-
-function carregar(): Workspace {
-  try {
-    const salvo = lerWorkspace(window.localStorage.getItem(STORAGE_KEY));
-    if (salvo) return salvo;
-  } catch {
-    /* storage bloqueado (modo privado, política do navegador) */
-  }
-  const agora = Date.now();
-  return workspaceInicial(pipelineDeExemplo(agora), agora);
-}
-
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
-  // Estado inicial determinístico no servidor; o real entra após a hidratação.
-  const [ws, setWs] = useState<Workspace>(() => workspaceInicial([], 0));
+  const { empresaAtual } = useSessao();
+  const companyId = empresaAtual?.id ?? null;
+  const [ws, setWs] = useState<Workspace>(VAZIO);
   const [pronto, setPronto] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const [perfilId, setPerfilId] = useState<string | null>(null);
+  const [versao, setVersao] = useState(0);
+  const trackingIds = useRef(new Map<string, string>());
+  const base = companyId ? `/api/v1/companies/${companyId}` : null;
 
   useEffect(() => {
-    setWs(carregar());
-    setPronto(true);
-
-    // Mantém abas abertas em sincronia.
-    const onStorage = (event: StorageEvent) => {
-      if (event.key !== STORAGE_KEY) return;
-      const novo = lerWorkspace(event.newValue);
-      if (novo) setWs(novo);
-    };
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
-  }, []);
-
-  useEffect(() => {
-    if (!pronto) return;
-    // Regravar o mesmo valor não dispara o evento `storage` nas outras abas, então não há laço.
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(ws));
-    } catch {
-      /* cota excedida ou storage bloqueado: a sessão continua em memória */
+    if (!base || !empresaAtual) {
+      setWs(VAZIO);
+      setPronto(true);
+      return;
     }
-  }, [ws, pronto]);
+    let vivo = true;
+    (async () => {
+      try {
+        const [perfis, trackings, certs] = await Promise.all([
+          api<{ items: SearchProfile[] }>(`${base}/search-profiles?active=true&limit=50`),
+          api<{ items: TrackingView[] }>(`${base}/trackings`),
+          api<{ data: CertificadoApi[] }>(`${base}/certificates`),
+        ]);
+        if (!vivo) return;
+        const perfil = perfis.items[0] ?? null;
+        const cards = trackings.items.map(cardDe);
+        trackingIds.current = new Map(cards.map((c) => [c.id, c.trackingId]));
+        setPerfilId(perfil?.id ?? null);
+        setWs({
+          ...VAZIO,
+          perfil: perfil ? perfilDe(perfil, empresaAtual) : { ...VAZIO.perfil, empresa: empresaAtual.legalName },
+          pipeline: cards,
+          documentos: certs.data.map(documentoDe) as Documento[],
+        });
+        setErro(null);
+      } catch (e) {
+        if (vivo) setErro(e instanceof Error ? e.message : 'Falha ao carregar os dados.');
+      } finally {
+        if (vivo) setPronto(true);
+      }
+    })();
+    return () => {
+      vivo = false;
+    };
+  }, [base, empresaAtual, versao]);
 
-  const atualizar = useCallback((fn: (atual: Workspace) => Workspace) => setWs((atual) => fn(atual)), []);
+  const recarregar = useCallback(() => setVersao((v) => v + 1), []);
+
+  /** Executa a gravação; em erro guarda a mensagem e recarrega o estado do servidor. */
+  const gravar = useCallback(
+    async (fn: () => Promise<void>) => {
+      if (!base) return;
+      try {
+        await fn();
+        setErro(null);
+      } catch (e) {
+        setErro(e instanceof Error ? e.message : 'Não foi possível salvar.');
+      }
+      recarregar();
+    },
+    [base, recarregar],
+  );
 
   const acoes = useMemo<Acoes>(() => {
-    const agoraIso = () => new Date().toISOString();
-    return {
-      salvarPerfil: (perfil) => atualizar((w) => ({ ...w, perfil })),
-      adicionarAoPipeline: (op, etapa = 'triagem') =>
-        atualizar((w) => (w.pipeline.some((card) => card.id === op.id) ? w : { ...w, pipeline: [novoCard(op, etapa), ...w.pipeline] })),
-      removerDoPipeline: (id) => atualizar((w) => ({ ...w, pipeline: w.pipeline.filter((card) => card.id !== id) })),
-      moverCard: (id, etapa) =>
-        atualizar((w) => ({
-          ...w,
-          pipeline: w.pipeline.map((card) => (card.id === id && card.etapa !== etapa ? { ...card, etapa, atualizadoEm: agoraIso() } : card)),
-        })),
-      atualizarCard: (id, patch) =>
-        atualizar((w) => ({
-          ...w,
-          pipeline: w.pipeline.map((card) => (card.id === id ? { ...card, ...patch, atualizadoEm: agoraIso() } : card)),
-        })),
-      limparExemplos: () => atualizar((w) => ({ ...w, pipeline: w.pipeline.filter((card) => !card.exemplo) })),
-      descartar: (id) => atualizar((w) => (w.descartadas.includes(id) ? w : { ...w, descartadas: [...w.descartadas, id] })),
-      restaurarDescartadas: () => atualizar((w) => ({ ...w, descartadas: [] })),
-      salvarDocumento: (doc) =>
-        atualizar((w) => {
-          if (doc.id && w.documentos.some((item) => item.id === doc.id)) {
-            return { ...w, documentos: w.documentos.map((item) => (item.id === doc.id ? ({ ...item, ...doc } as Documento) : item)) };
-          }
-          return { ...w, documentos: [...w.documentos, { ...doc, id: doc.id ?? uid('doc') } as Documento] };
-        }),
-      removerDocumento: (id) => atualizar((w) => ({ ...w, documentos: w.documentos.filter((doc) => doc.id !== id) })),
-      renovar: (id) => atualizar((w) => ({ ...w, documentos: w.documentos.map((doc) => (doc.id === id ? renovarDocumento(doc) : doc)) })),
-      // "Começar do zero": sem pipeline nem documentos de exemplo; o perfil fica para a pessoa ajustar.
-      escolherInicio: (modo) =>
-        atualizar((w) => (modo === 'exemplo' ? { ...w, inicio: 'exemplo' } : { ...w, inicio: 'zero', pipeline: [], documentos: [], descartadas: [] })),
-      reiniciar: () => {
-        const agora = Date.now();
-        setWs(workspaceInicial(pipelineDeExemplo(agora), agora));
-      },
+    const trackingDe = (id: string) => {
+      const t = trackingIds.current.get(id);
+      if (!t) throw new Error('Card não encontrado. Recarregue a página.');
+      return t;
     };
-  }, [atualizar]);
+    const patch = (id: string, body: unknown) => api(`${base}/trackings/${trackingDe(id)}`, { method: 'PATCH', body: JSON.stringify(body) });
+    return {
+      salvarPerfil: (perfil) =>
+        gravar(async () => {
+          const body = {
+            includeTerms: perfil.termos,
+            excludeTerms: perfil.termosExcluir,
+            ufs: perfil.ufs,
+            modalityCodes: perfil.modalidades,
+            minValue: decimal(perfil.valorMin),
+            maxValue: decimal(perfil.valorMax),
+          };
+          if (perfilId) await api(`${base}/search-profiles/${perfilId}`, { method: 'PATCH', body: JSON.stringify(body) });
+          else await api(`${base}/search-profiles`, { method: 'POST', body: JSON.stringify({ name: 'Perfil principal', minScore: 50, alertChannel: 'in_app', ...body }) });
+        }),
+      adicionarAoPipeline: (op, etapa = 'triagem') =>
+        gravar(async () => {
+          const stage = STAGE_DE[etapa];
+          const t = await api<TrackingView>(`${base}/trackings`, {
+            method: 'POST',
+            body: JSON.stringify({ canonicalKey: chaveDoId(op.id), stage: ['triage', 'analysis', 'documentation'].includes(stage) ? stage : 'triage' }),
+          });
+          trackingIds.current.set(op.id, t.id);
+        }),
+      removerDoPipeline: (id) => gravar(async () => void (await api(`${base}/trackings/${trackingDe(id)}`, { method: 'DELETE' }))),
+      moverCard: (id, etapa) =>
+        gravar(async () => {
+          const stage = STAGE_DE[etapa];
+          const tardia = stage === 'proposal' || stage === 'dispute' || stage === 'result';
+          if (tardia && !window.confirm('Avançar registra a decisão de disputar esta licitação em seu nome. Continuar?')) return;
+          await patch(id, { stage, ...(tardia ? { decideToBid: true } : {}) });
+        }),
+      atualizarCard: (id, p) =>
+        gravar(async () => {
+          await patch(id, {
+            ...(p.notas !== undefined ? { notes: p.notas } : {}),
+            ...(p.valorProposta !== undefined ? { proposalValue: decimal(p.valorProposta) } : {}),
+            ...(p.resultado !== undefined ? { outcome: p.resultado === 'ganha' ? 'won' : p.resultado === 'perdida' ? 'lost' : null } : {}),
+          });
+        }),
+      descartar: (id) =>
+        gravar(async () => void (await api(`${base}/trackings`, { method: 'POST', body: JSON.stringify({ canonicalKey: chaveDoId(id), discarded: true }) }))),
+      recarregar,
+    };
+  }, [base, gravar, perfilId, recarregar]);
 
-  const valor = useMemo<Contexto>(() => ({ ws, pronto, ...acoes }), [ws, pronto, acoes]);
+  const valor = useMemo<Contexto>(() => ({ ws, pronto, erro, perfilId, companyId, ...acoes }), [ws, pronto, erro, perfilId, companyId, acoes]);
   return <WorkspaceContext.Provider value={valor}>{children}</WorkspaceContext.Provider>;
 }
 

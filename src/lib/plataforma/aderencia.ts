@@ -18,7 +18,7 @@ export type PerfilAderencia = {
 };
 
 export type FatorAderencia = {
-  id: 'objeto' | 'regiao' | 'valor' | 'prazo' | 'modalidade';
+  id: 'objeto' | 'regiao' | 'valor' | 'prazo' | 'modalidade' | 'capacidade' | 'certidoes';
   label: string;
   pontos: number;
   max: number;

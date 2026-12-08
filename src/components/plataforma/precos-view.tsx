@@ -5,10 +5,30 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IconChart, IconExternal, IconSearch, IconTrophy } from '@/components/icons';
 import { estatisticasPrecos, type EstatisticaPrecos } from '@/lib/plataforma/precos';
 import { brl, cnpjFormatado, dataLonga, dataHora, tituloProprio } from '@/lib/plataforma/formato';
-import type { EventoPrecos } from '@/lib/pncp/precos';
+import type { PricePage, PriceSample } from '@/contracts/api';
 import type { AmostraPreco } from '@/lib/pncp/types';
 import { useWorkspace } from './workspace-provider';
 import { Aviso, botaoPrimario, ErroCarregamento, PageHeader, Painel, Vazio } from './ui';
+
+/** Preço homologado da base (T-214) no formato da tela. */
+const amostraDe = (p: PriceSample): AmostraPreco => ({
+  id: p.itemId,
+  descricao: p.description,
+  unidade: p.unit,
+  quantidade: Number(p.quantity),
+  valorEstimadoUnitario: p.estimatedUnitValue === null ? null : Number(p.estimatedUnitValue),
+  valorHomologadoUnitario: Number(p.awardedUnitValue),
+  desconto: p.discountPercent === null ? null : Number(p.discountPercent),
+  fornecedor: p.supplierName ?? 'Fornecedor não informado',
+  documentoFornecedor: p.supplierCnpj ?? '',
+  porte: null,
+  dataResultado: p.awardedAt,
+  orgao: p.agencyName,
+  municipio: p.municipality ?? '',
+  uf: p.uf ?? '',
+  modalidade: p.modalityName ?? '',
+  linkPncp: p.url,
+});
 
 const SUGESTOES = ['notebook', 'papel a4', 'cadeira giratória', 'toner', 'ar condicionado', 'monitor'];
 
@@ -37,52 +57,28 @@ export function PrecosView() {
     setAmostras([]);
     setEstado({ fase: 'coletando', consulta, fonte: 'pncp', mensagem: 'Buscando licitações encerradas com resultado…', concluido: 0, total: 0, comprasAnalisadas: 0, duracaoMs: 0 });
 
+    const inicio = Date.now();
     try {
-      const res = await fetch(`/api/precos?q=${encodeURIComponent(consulta)}${siglaUf ? `&ufs=${siglaUf}` : ''}`, { signal: controle.signal });
-      const leitor = res.body?.getReader();
-      if (!leitor) throw new Error('sem stream');
-      const decoder = new TextDecoder();
-      let buffer = '';
-
-      const processar = (evento: EventoPrecos) => {
-        switch (evento.tipo) {
-          case 'inicio':
-            setEstado((atual) => (atual.fase === 'coletando' ? { ...atual, fonte: evento.fonte, capturadoEm: evento.capturadoEm } : atual));
-            break;
-          case 'progresso':
-            setEstado((atual) => (atual.fase === 'coletando' ? { ...atual, mensagem: evento.mensagem, concluido: evento.concluido, total: evento.total } : atual));
-            break;
-          case 'amostras':
-            setAmostras((atual) => {
-              const vistos = new Set(atual.map((amostra) => amostra.id));
-              return [...atual, ...evento.amostras.filter((amostra) => !vistos.has(amostra.id))];
-            });
-            break;
-          case 'fim':
-            setEstado((atual) =>
-              atual.fase === 'coletando'
-                ? { ...atual, fase: 'pronto', fonte: evento.fonte, comprasAnalisadas: evento.comprasAnalisadas, duracaoMs: evento.duracaoMs }
-                : atual,
-            );
-            break;
-          case 'erro':
-            setEstado({ fase: 'erro', mensagem: evento.mensagem, dica: evento.dica });
-            break;
-        }
-      };
-
-      for (;;) {
-        const { done, value } = await leitor.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const linhas = buffer.split('\n');
-        buffer = linhas.pop() ?? '';
-        for (const linha of linhas) if (linha.trim()) processar(JSON.parse(linha) as EventoPrecos);
+      const todas: AmostraPreco[] = [];
+      let cursor: string | null = null;
+      for (let pagina = 0; pagina < 5; pagina++) {
+        const query = new URLSearchParams({ q: consulta, limit: '100' });
+        if (siglaUf) query.set('ufs', siglaUf);
+        if (cursor) query.set('cursor', cursor);
+        const res = await fetch(`/api/v1/prices?${query}`, { signal: controle.signal, cache: 'no-store' });
+        const corpo = (await res.json()) as PricePage & { error?: { message: string } };
+        if (!res.ok) throw new Error(corpo.error?.message ?? 'Não foi possível consultar os preços.');
+        todas.push(...corpo.items.map(amostraDe));
+        setAmostras([...todas]);
+        setEstado((atual) => (atual.fase === 'coletando' ? { ...atual, mensagem: `${todas.length} de ${corpo.summary.count} preço(s)…`, concluido: todas.length, total: corpo.summary.count } : atual));
+        cursor = corpo.nextCursor;
+        if (!cursor) break;
       }
-      setEstado((atual) => (atual.fase === 'coletando' ? { ...atual, fase: 'pronto' } : atual));
+      const compras = new Set(todas.map((a) => a.linkPncp)).size;
+      setEstado((atual) => (atual.fase === 'coletando' ? { ...atual, fase: 'pronto', comprasAnalisadas: compras, duracaoMs: Date.now() - inicio } : atual));
     } catch (erro) {
       if ((erro as Error).name === 'AbortError') return;
-      setEstado({ fase: 'erro', mensagem: 'A coleta de preços foi interrompida.', dica: 'Verifique a conexão e tente novamente.' });
+      setEstado({ fase: 'erro', mensagem: (erro as Error).message || 'A consulta de preços foi interrompida.', dica: 'Verifique a conexão e tente novamente.' });
     }
   }, []);
 
