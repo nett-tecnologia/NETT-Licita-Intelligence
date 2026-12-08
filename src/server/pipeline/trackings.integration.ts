@@ -23,7 +23,7 @@ const ORIGIN = 'http://localhost:3000';
 
 let A: string, B: string, src: string, opp: string, opp2: string;
 let consultant: Session, viewer: Session, current: Session;
-const sessao = (id: string): Session => ({ id: 'x', user: { id, email: 'e', name: 'n' }, realmRoles: [], expiresAt: new Date() });
+const sessao = (id: string): Session => ({ id: 'x', user: { id, email: 'e', name: 'n' }, realmRoles: ['nett_consultant' as const], permissions: [], expiresAt: new Date() });
 const h = trackingsHandlers({ db: () => db, requireSession: async () => current, authorize: (sess, cid, role) => authorizeCompany(db, sess, cid, role) });
 const api = { list: withApi(h.list), create: withApi(h.create), update: withApi(h.update), remove: withApi(h.remove) };
 const ctx = (companyId: string, id?: string) => ({ params: Promise.resolve(id ? { companyId, id } : { companyId }) }) as never;

@@ -27,6 +27,10 @@ const pairs: Array<[string, PgTable, z.ZodObject]> = [
   ['opportunity_trackings', s.opportunityTrackings, c.opportunityTracking],
   ['consultant_metrics', s.consultantMetrics, c.consultantMetric],
   ['audit_events', s.auditEvents, c.auditEvent],
+  ['commercial_terms', s.commercialTerms, c.commercialTerms],
+  ['monthly_fees', s.monthlyFees, c.monthlyFee],
+  ['commissions', s.commissions, c.commission],
+  ['commission_adjustments', s.commissionAdjustments, c.commissionAdjustment],
 ];
 
 for (const [name, table, contract] of pairs) {

@@ -28,7 +28,7 @@ const storage: ObjectStorage = {
 };
 
 let A: string, B: string, consultant: Session, viewer: Session;
-const sessao = (id: string): Session => ({ id: 'x', user: { id, email: 'e', name: 'n' }, realmRoles: [], expiresAt: new Date() });
+const sessao = (id: string): Session => ({ id: 'x', user: { id, email: 'e', name: 'n' }, realmRoles: ['nett_consultant' as const], permissions: [], expiresAt: new Date() });
 let current: Session;
 const h = certificatesHandlers({ db: () => db, storage: () => storage, requireSession: async () => current, authorize: (sess, cid, role) => authorizeCompany(db, sess, cid, role) });
 const api = { list: withApi(h.list), create: withApi(h.create), remove: withApi(h.remove), download: withApi(h.download) };

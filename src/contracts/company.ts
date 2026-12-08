@@ -78,6 +78,10 @@ export const searchProfile = z
     maxValue: decimal.nullable(),
     /** Vazio = todas as fontes habilitadas. */
     sourceKeys: z.array(z.string()),
+    /** Parâmetros próprios do cliente (1.8.0): segmentos de interesse, CNAEs e municípios. */
+    segments: z.array(z.string().min(1)),
+    cnaeCodes: z.array(z.string().regex(/^\d{4,7}(-?\d)?(\/\d{2})?$/)),
+    cities: z.array(z.string().min(1)),
     /** Nota mínima para entrar no radar e gerar alerta. */
     minScore: z.number().int().min(0).max(100),
     alertChannel: z.enum(['none', 'in_app', 'email']),
@@ -95,6 +99,8 @@ export type SearchProfile = z.infer<typeof searchProfile>;
 /** Etapas herdadas do pipeline do LicitaFlow. */
 export const pipelineStage = z.enum(['triage', 'analysis', 'documentation', 'proposal', 'dispute', 'result']);
 
+export const trackingOrigin = z.enum(['radar', 'manual', 'legacy']);
+
 export const opportunityTracking = z.object({
     id: uuid,
   companyId: uuid,
@@ -107,6 +113,13 @@ export const opportunityTracking = z.object({
   bidDecisionReviewId: uuid.nullable(),
   notes: z.string(),
   discardedAt: isoDateTime.nullable(),
+  /** Rastreabilidade da inclusão (1.8.0): quem, de onde e com quais parâmetros/aderência. */
+  addedByUserId: uuid.nullable(),
+  origin: trackingOrigin,
+  searchProfileId: uuid.nullable(),
+  matchScoreAtAdd: z.number().int().min(0).max(100).nullable(),
+  /** Parâmetros do perfil de busca no momento da inclusão (cópia, para auditoria). */
+  searchSnapshot: z.record(z.string(), z.unknown()).nullable(),
   ...timestamps,
 });
 export type OpportunityTracking = z.infer<typeof opportunityTracking>;

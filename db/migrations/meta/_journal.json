@@ -78,6 +78,27 @@
       "when": 1796653202179,
       "tag": "0010_local_password_login",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796737303498,
+      "tag": "0011_consultancy_multitenant",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796737376495,
+      "tag": "0012_search_profile_client_params",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796737503584,
+      "tag": "0013_company_service_model",
+      "breakpoints": true
     }
   ]
 }

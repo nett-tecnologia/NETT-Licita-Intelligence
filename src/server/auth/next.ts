@@ -11,7 +11,7 @@ import { requestContext } from '../http/request';
 import { readAuthConfig, sessionCookieName } from './config';
 import { HttpError } from '../http/errors';
 import { AuthError, unauthenticated } from './errors';
-import { authorizeCompany, type CompanyRole } from './guard';
+import { authorizeCompany, type AccessOptions, type CompanyRole } from './guard';
 import { resolveSession, type Session } from './session';
 
 export async function getSession(): Promise<Session | null> {
@@ -26,9 +26,12 @@ export async function requireSession(): Promise<Session> {
   return session;
 }
 
-export async function requireCompanyAccess(session: Session, companyId: string, minRole: CompanyRole) {
-  return authorizeCompany(getDb(), session, companyId, minRole);
+export async function requireCompanyAccess(session: Session, companyId: string, minRole: CompanyRole, opts?: AccessOptions) {
+  return authorizeCompany(getDb(), session, companyId, minRole, opts);
 }
+/** Mesma regra, para rotas exclusivas da consultoria (Radar, perfis de busca, capacidades, revisões). */
+export const requireInternalCompanyAccess = (session: Session, companyId: string, minRole: CompanyRole) =>
+  authorizeCompany(getDb(), session, companyId, minRole, { internalOnly: true });
 
 /** Bloqueia requisições mutáveis de outra origem (defesa CSRF além do SameSite=Lax). */
 export function assertSameOrigin(request: Request) {

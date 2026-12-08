@@ -104,7 +104,7 @@ export function publicDoc(docId: string, kind: Document['kind'], title: string, 
 
 const pages = (texts: string[]) => texts.map((text, i) => ({ page: i + 1, text }));
 
-export const company = (size: Company['size'] = 'DEMAIS'): Company => ({ id: IDS.company, legalName: 'Empresa Fictícia Ltda', tradeName: null, cnpj: '00000000000191', size, status: 'active', createdAt: TS, updatedAt: TS });
+export const company = (size: Company['size'] = 'DEMAIS'): Company => ({ id: IDS.company, legalName: 'Empresa Fictícia Ltda', tradeName: null, cnpj: '00000000000191', size, status: 'active', serviceModel: 'self_service', stateRegistration: null, address: null, segment: null, contactName: null, contactEmail: null, contactPhone: null, accountManagerId: null, contractStartDate: null, internalNotes: '', createdAt: TS, updatedAt: TS });
 
 let capSeq = 100;
 export function capability(kind: CompanyCapability['kind'], name: string, over: Partial<CompanyCapability> = {}): CompanyCapability {
@@ -211,5 +211,5 @@ export function notebooksInput(): FitAssessmentInput {
 }
 
 export function profile(over: Partial<SearchProfile> = {}): SearchProfile {
-  return { id: IDS.profile, companyId: IDS.company, name: 'Perfil LGPD', includeTerms: ['lgpd'], excludeTerms: [], ufs: ['RN'], modalityCodes: [6], minValue: '10000.00', maxValue: '1000000.00', sourceKeys: [], minScore: 50, alertChannel: 'none', ownerUserId: IDS.user, active: true, createdAt: TS, updatedAt: TS, ...over };
+  return { id: IDS.profile, companyId: IDS.company, name: 'Perfil LGPD', includeTerms: ['lgpd'], excludeTerms: [], ufs: ['RN'], modalityCodes: [6], minValue: '10000.00', maxValue: '1000000.00', sourceKeys: [], segments: [], cnaeCodes: [], cities: [], minScore: 50, alertChannel: 'none', ownerUserId: IDS.user, active: true, createdAt: TS, updatedAt: TS, ...over };
 }

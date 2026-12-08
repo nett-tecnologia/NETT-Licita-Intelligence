@@ -25,6 +25,9 @@ const profile = (over: Partial<SearchProfile> = {}): SearchProfile => ({
   minValue: null,
   maxValue: null,
   sourceKeys: [],
+  segments: [],
+  cnaeCodes: [],
+  cities: [],
   minScore: 50,
   alertChannel: 'none',
   ownerUserId: U,
@@ -116,7 +119,7 @@ test('guarda: ordem de termos e de UFs não conta como mudança', () => {
 
 function harness() {
   const calls: string[] = [];
-  const session = { user: { id: U }, realmRoles: [] } as unknown as Session;
+  const session = { user: { id: U }, realmRoles: ['nett_consultant' as const], permissions: [] } as unknown as Session;
   const db = (() => {
     calls.push('db');
     throw new Error('o banco não deveria ser tocado');

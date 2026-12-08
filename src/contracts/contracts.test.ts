@@ -71,7 +71,7 @@ test('humanReview: rejeição exige comentário; aprovação com mudanças exige
 test('searchProfile: minValue <= maxValue', () => {
   const base = {
     id, companyId: id, name: 'TI', includeTerms: ['notebook'], excludeTerms: [], ufs: [], modalityCodes: [],
-    minValue: '10.00', maxValue: '5.00', sourceKeys: [], minScore: 50, alertChannel: 'none', ownerUserId: id,
+    minValue: '10.00', maxValue: '5.00', sourceKeys: [], segments: [], cnaeCodes: [], cities: [], minScore: 50, alertChannel: 'none', ownerUserId: id,
     active: true, createdAt: now, updatedAt: now,
   };
   assert.equal(searchProfile.safeParse(base).success, false);

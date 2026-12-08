@@ -14,6 +14,7 @@ import {
   check,
   date,
   foreignKey,
+  type AnyPgColumn,
   index,
   integer,
   jsonb,
@@ -48,6 +49,7 @@ const timestamps = {
 export const ufEnum = fromZod('uf', c.uf.options);
 export const companySizeEnum = fromZod('company_size', c.companySize.options);
 export const companyStatusEnum = fromZod('company_status', c.company.shape.status.options);
+export const serviceModelEnum = fromZod('service_model', c.serviceModel.options);
 export const companyRoleEnum = fromZod('company_role', c.companyRole.options);
 export const sourceKindEnum = fromZod('source_kind', c.sourceKind.options);
 export const syncStatusEnum = fromZod('sync_status', c.syncStatus.options);
@@ -71,6 +73,7 @@ export const nettCategoryEnum = fromZod('nett_category', c.nettCategory.options)
 export const capabilitySubjectEnum = fromZod('capability_subject', c.capabilitySubject.options);
 export const alertChannelEnum = fromZod('alert_channel', c.searchProfile.shape.alertChannel.options);
 export const pipelineStageEnum = fromZod('pipeline_stage', c.pipelineStage.options);
+export const trackingOriginEnum = fromZod('tracking_origin', c.trackingOrigin.options);
 export const trackingOutcomeEnum = fromZod('tracking_outcome', ['won', 'lost', 'withdrawn']);
 export const metricGranularityEnum = fromZod('metric_granularity', c.metricGranularity.options);
 
@@ -83,6 +86,16 @@ export const companies = pgTable('companies', {
   cnpj: text('cnpj').notNull().unique(),
   size: companySizeEnum('size').notNull(),
   status: companyStatusEnum('status').notNull().default('active'),
+  serviceModel: serviceModelEnum('service_model').notNull().default('consulting'),
+  stateRegistration: text('state_registration'),
+  address: text('address'),
+  segment: text('segment'),
+  contactName: text('contact_name'),
+  contactEmail: text('contact_email'),
+  contactPhone: text('contact_phone'),
+  accountManagerId: uuid('account_manager_id').references((): AnyPgColumn => userAccounts.id),
+  contractStartDate: date('contract_start_date', { mode: 'string' }),
+  internalNotes: text('internal_notes').notNull().default(''),
   ...timestamps,
 }, (t) => [check('companies_cnpj_digits', sql`${t.cnpj} ~ '^[0-9]{14}$'`)]);
 
@@ -95,9 +108,11 @@ export const userAccounts = pgTable('user_accounts', {
   active: boolean('active').notNull().default(true),
   /** Papel global (antes vinha do realm do Keycloak). */
   globalRole: text('global_role').notNull().default('nett_consultant'),
+  permissions: text('permissions').array().notNull().default(sql`'{}'::text[]`),
   ...timestamps,
 }, (t) => [
-  check('user_accounts_global_role', sql`${t.globalRole} in ('nett_admin', 'nett_consultant')`),
+  check('user_accounts_global_role', sql`${t.globalRole} in ('nett_admin', 'nett_manager', 'nett_consultant', 'client')`),
+  check('user_accounts_permissions', sql`${t.permissions} <@ array['finance', 'users']::text[]`),
 ]);
 
 export const memberships = pgTable('memberships', {
@@ -277,6 +292,9 @@ export const searchProfiles = pgTable('search_profiles', {
   minValue: money('min_value'),
   maxValue: money('max_value'),
   sourceKeys: text('source_keys').array().notNull().default(sql`'{}'::text[]`),
+  segments: text('segments').array().notNull().default(sql`'{}'::text[]`),
+  cnaeCodes: text('cnae_codes').array().notNull().default(sql`'{}'::text[]`),
+  cities: text('cities').array().notNull().default(sql`'{}'::text[]`),
   minScore: integer('min_score').notNull().default(50),
   alertChannel: alertChannelEnum('alert_channel').notNull().default('none'),
   ownerUserId: uuid('owner_user_id').notNull().references(() => userAccounts.id),
@@ -378,6 +396,11 @@ export const opportunityTrackings = pgTable('opportunity_trackings', {
   bidDecisionReviewId: uuid('bid_decision_review_id'),
   notes: text('notes').notNull().default(''),
   discardedAt: tz('discarded_at'),
+  addedByUserId: uuid('added_by_user_id').references(() => userAccounts.id),
+  origin: trackingOriginEnum('origin').notNull().default('manual'),
+  searchProfileId: uuid('search_profile_id'),
+  matchScoreAtAdd: integer('match_score_at_add'),
+  searchSnapshot: jsonb('search_snapshot').$type<Record<string, unknown>>(),
   ...timestamps,
 }, (t) => [
   unique('opportunity_trackings_company_opportunity_uq').on(t.companyId, t.opportunityId),
@@ -470,3 +493,101 @@ export const rateLimitBuckets = pgTable('rate_limit_buckets', {
   windowStart: tz('window_start').notNull(),
   count: integer('count').notNull().default(0),
 }, (t) => [primaryKey({ columns: [t.key, t.windowStart] }), index('rate_limit_buckets_window_idx').on(t.windowStart)]);
+
+/* ------------------- gestão da consultoria (1.8.0) ---------------------- */
+
+export const billingModelEnum = fromZod('billing_model', c.billingModel.options);
+export const commissionModelEnum = fromZod('commission_model', c.commissionModel.options);
+export const commissionBaseEnum = fromZod('commission_base', c.commissionBase.options);
+export const monthlyFeeStatusEnum = fromZod('monthly_fee_status', c.monthlyFeeStatus.options);
+export const commissionStatusEnum = fromZod('commission_status', c.commissionStatus.options);
+export const commissionReasonEnum = fromZod('commission_reason', c.commissionAdjustment.shape.reason.options);
+
+const day = (name: string) => date(name, { mode: 'string' });
+
+export const commercialTerms = pgTable('commercial_terms', {
+  id: id(),
+  companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'cascade' }),
+  validFrom: day('valid_from').notNull(),
+  validTo: day('valid_to'),
+  billingModel: billingModelEnum('billing_model').notNull(),
+  monthlyFee: money('monthly_fee'),
+  dueDay: integer('due_day'),
+  commissionModel: commissionModelEnum('commission_model').notNull(),
+  commissionPercent: numeric('commission_percent', { precision: 7, scale: 4 }),
+  commissionBase: commissionBaseEnum('commission_base'),
+  commissionFixed: money('commission_fixed'),
+  commissionDueDays: integer('commission_due_days'),
+  billingRules: text('billing_rules').notNull().default(''),
+  notes: text('notes').notNull().default(''),
+  createdByUserId: uuid('created_by_user_id').references(() => userAccounts.id),
+  ...timestamps,
+}, (t) => [
+  index('commercial_terms_company_idx').on(t.companyId, t.validFrom),
+  unique('commercial_terms_company_from_uq').on(t.companyId, t.validFrom),
+  check('commercial_terms_period', sql`${t.validTo} is null or ${t.validTo} >= ${t.validFrom}`),
+  check('commercial_terms_due_day', sql`${t.dueDay} is null or ${t.dueDay} between 1 and 28`),
+  check('commercial_terms_percent', sql`${t.commissionPercent} is null or ${t.commissionPercent} between 0 and 100`),
+  check('commercial_terms_monthly', sql`${t.billingModel} <> 'monthly' or (${t.monthlyFee} is not null and ${t.dueDay} is not null)`),
+  check('commercial_terms_commission', sql`case ${t.commissionModel}
+    when 'percent' then ${t.commissionPercent} is not null and ${t.commissionBase} is not null
+    when 'fixed' then ${t.commissionFixed} is not null
+    when 'percent_plus_fixed' then ${t.commissionPercent} is not null and ${t.commissionBase} is not null and ${t.commissionFixed} is not null
+    else true end`),
+]);
+
+export const monthlyFees = pgTable('monthly_fees', {
+  id: id(),
+  companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'cascade' }),
+  termsId: uuid('terms_id').references(() => commercialTerms.id),
+  competence: day('competence').notNull(),
+  dueDate: day('due_date').notNull(),
+  amount: money('amount').notNull(),
+  discount: money('discount').notNull().default('0'),
+  surcharge: money('surcharge').notNull().default('0'),
+  status: monthlyFeeStatusEnum('status').notNull().default('open'),
+  paidAt: day('paid_at'),
+  paidAmount: money('paid_amount'),
+  notes: text('notes').notNull().default(''),
+  ...timestamps,
+}, (t) => [
+  unique('monthly_fees_company_competence_uq').on(t.companyId, t.competence),
+  index('monthly_fees_due_idx').on(t.dueDate),
+  check('monthly_fees_competence_first_day', sql`extract(day from ${t.competence}) = 1`),
+  check('monthly_fees_paid', sql`(${t.status} = 'paid') = (${t.paidAt} is not null and ${t.paidAmount} is not null)`),
+]);
+
+export const commissions = pgTable('commissions', {
+  id: id(),
+  companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'cascade' }),
+  trackingId: uuid('tracking_id').notNull().references(() => opportunityTrackings.id),
+  termsId: uuid('terms_id').references(() => commercialTerms.id),
+  model: commissionModelEnum('model').notNull(),
+  base: commissionBaseEnum('base'),
+  baseValue: money('base_value'),
+  percent: numeric('percent', { precision: 7, scale: 4 }),
+  fixed: money('fixed'),
+  amount: money('amount'),
+  status: commissionStatusEnum('status').notNull(),
+  wonAt: tz('won_at').notNull(),
+  dueDate: day('due_date'),
+  receivedAt: day('received_at'),
+  receivedAmount: money('received_amount'),
+  ...timestamps,
+}, (t) => [
+  unique('commissions_tracking_uq').on(t.trackingId),
+  index('commissions_company_idx').on(t.companyId, t.wonAt),
+]);
+
+/** Append-only: cada cálculo, ajuste, reversão e recebimento de comissão. */
+export const commissionAdjustments = pgTable('commission_adjustments', {
+  id: id(),
+  commissionId: uuid('commission_id').notNull().references(() => commissions.id),
+  companyId: uuid('company_id').notNull().references(() => companies.id),
+  reason: commissionReasonEnum('reason').notNull(),
+  previousAmount: money('previous_amount'),
+  newAmount: money('new_amount'),
+  actorUserId: uuid('actor_user_id').references(() => userAccounts.id),
+  detail: jsonb('detail').$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: tz('created_at').notNull().defaultNow(),
+}, (t) => [index('commission_adjustments_commission_idx').on(t.commissionId, t.createdAt)]);

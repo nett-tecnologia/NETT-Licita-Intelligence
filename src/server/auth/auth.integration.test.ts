@@ -20,7 +20,7 @@ const db = drizzle(pool, { schema: s, casing: 'snake_case' }) as unknown as Db;
 const run = `${Date.now()}`.slice(-9);
 let companyA: string, companyB: string, suspended: string;
 
-const sessionFor = (id: string, roles: Session['realmRoles'] = []): Session => ({ id: 'x', user: { id, email: 'e', name: 'n' }, realmRoles: roles, expiresAt: new Date() });
+const sessionFor = (id: string, roles: Session['realmRoles'] = []): Session => ({ id: 'x', user: { id, email: 'e', name: 'n' }, realmRoles: roles, permissions: [], expiresAt: new Date() });
 const rejects403 = (p: Promise<unknown>) => assert.rejects(p, (e: { status?: number }) => e.status === 403);
 
 const PW = 'senha-de-teste-longa';

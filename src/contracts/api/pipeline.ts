@@ -16,6 +16,9 @@ export const trackingCreate = z
     stage: z.enum(['triage', 'analysis', 'documentation']).default('triage'),
     /** true = descartar do radar (cria o acompanhamento já descartado). */
     discarded: z.boolean().default(false),
+    /** De onde veio: `radar` (com o perfil de busca usado) ou `manual`. Aderência e parâmetros são lidos no servidor. */
+    origin: z.enum(['radar', 'manual']).default('manual'),
+    searchProfileId: uuid.optional(),
   })
   .strict()
   .refine((v) => Boolean(v.opportunityId) !== Boolean(v.canonicalKey), { message: 'Informe opportunityId OU canonicalKey', path: ['opportunityId'] });

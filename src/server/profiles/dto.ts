@@ -42,6 +42,9 @@ const profileFields = {
   minValue: decimal.nullable(),
   maxValue: decimal.nullable(),
   sourceKeys: z.array(sourceKey).max(20).transform(unique),
+  segments: terms(30),
+  cnaeCodes: z.array(z.string().trim().regex(/^\d{4,7}(-?\d)?(\/\d{2})?$/, 'CNAE inválido')).max(50).transform(unique),
+  cities: terms(100),
   minScore: score,
   alertChannel,
   active: z.boolean(),
@@ -61,6 +64,9 @@ export const searchProfileCreate = z
     minValue: profileFields.minValue.default(null),
     maxValue: profileFields.maxValue.default(null),
     sourceKeys: profileFields.sourceKeys.default([]),
+    segments: profileFields.segments.default([]),
+    cnaeCodes: profileFields.cnaeCodes.default([]),
+    cities: profileFields.cities.default([]),
     minScore: profileFields.minScore.default(50),
     alertChannel: profileFields.alertChannel.default('none'),
     active: profileFields.active.default(true),
@@ -79,6 +85,9 @@ export const searchProfilePatch = z
     minValue: profileFields.minValue.optional(),
     maxValue: profileFields.maxValue.optional(),
     sourceKeys: profileFields.sourceKeys.optional(),
+    segments: profileFields.segments.optional(),
+    cnaeCodes: profileFields.cnaeCodes.optional(),
+    cities: profileFields.cities.optional(),
     minScore: profileFields.minScore.optional(),
     alertChannel: profileFields.alertChannel.optional(),
     active: profileFields.active.optional(),
@@ -88,7 +97,7 @@ export const searchProfilePatch = z
 export type SearchProfilePatch = z.output<typeof searchProfilePatch>;
 
 /** Campos que mudam QUEM casa ou a nota. `name`, `minScore` e `alertChannel` não entram no cálculo do `match.score`. */
-export const MATCH_FIELDS = ['includeTerms', 'excludeTerms', 'ufs', 'modalityCodes', 'minValue', 'maxValue', 'sourceKeys'] as const;
+export const MATCH_FIELDS = ['includeTerms', 'excludeTerms', 'ufs', 'modalityCodes', 'minValue', 'maxValue', 'sourceKeys', 'cities'] as const;
 
 /* ---------------------------- CompanyCapability --------------------------- */
 

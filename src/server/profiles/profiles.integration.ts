@@ -32,7 +32,7 @@ let A: string, B: string, consultant: string, viewer: string, outsider: string, 
 const queue: string[] = [];
 let failEnqueue = false;
 
-const session = (userId: string) => ({ user: { id: userId }, realmRoles: [] }) as unknown as Session;
+const session = (userId: string) => ({ user: { id: userId }, realmRoles: ['nett_consultant' as const], permissions: [] }) as unknown as Session;
 let current = () => session(consultant);
 const h = profilesHandlers({
   db: () => db,
@@ -169,7 +169,7 @@ test('guarda "sem perfil ativo": criar inativo não enfileira', async () => {
 test('guarda: empresa suspensa (acesso de nett_admin) cria o perfil mas não enfileira', async () => {
   await db.update(s.companies).set({ status: 'suspended' }).where(eq(s.companies.id, B));
   try {
-    const admin = { user: { id: consultant }, realmRoles: ['nett_admin'] } as unknown as Session;
+    const admin = { user: { id: consultant }, realmRoles: ['nett_admin'], permissions: [] } as unknown as Session;
     const prev = current;
     current = () => admin;
     queue.length = 0;

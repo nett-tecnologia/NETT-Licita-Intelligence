@@ -28,6 +28,7 @@ export default async function PlataformaLayout({ children }: { children: React.R
       valor={{
         usuario: { nome: session.user.name, email: session.user.email },
         papeisGlobais: session.realmRoles,
+        permissoes: session.permissions,
         empresas,
         empresaAtual,
       }}

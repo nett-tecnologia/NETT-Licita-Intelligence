@@ -7,11 +7,15 @@ import { SESSION_IDLE_S, SESSION_MAX_AGE_S } from './config';
 import { dummyHash, verifyPassword } from './password';
 import { AuthError } from './errors';
 
-export type RealmRole = 'nett_admin' | 'nett_consultant';
+export type RealmRole = 'nett_admin' | 'nett_manager' | 'nett_consultant' | 'client';
+export type Permission = 'finance' | 'users';
+const REALM_ROLES: readonly string[] = ['nett_admin', 'nett_manager', 'nett_consultant', 'client'];
 export type Session = {
   id: string;
   user: { id: string; email: string; name: string };
   realmRoles: RealmRole[];
+  /** Permissões extras do gestor (administrador tem todas). Lidas do usuário a cada requisição. */
+  permissions: Permission[];
   expiresAt: Date;
 };
 
@@ -60,7 +64,9 @@ export async function resolveSession(db: Db, token: string | undefined, now = ne
   return {
     id: row.s.id,
     user: { id: row.u.id, email: row.u.email, name: row.u.name },
-    realmRoles: row.s.realmRoles.filter((r): r is RealmRole => r === 'nett_admin' || r === 'nett_consultant'),
+    // Papel e permissões vêm do usuário (não do snapshot do login): rebaixar alguém vale na hora.
+    realmRoles: REALM_ROLES.includes(row.u.globalRole) ? [row.u.globalRole as RealmRole] : [],
+    permissions: row.u.permissions.filter((p): p is Permission => p === 'finance' || p === 'users'),
     expiresAt: row.s.expiresAt,
   };
 }
@@ -70,9 +76,9 @@ export async function revokeSession(db: Db, token: string | undefined, now = new
   await db.update(sessions).set({ revokedAt: now }).where(and(eq(sessions.tokenHash, hashToken(token)), isNull(sessions.revokedAt)));
 }
 
-/** Empresas visíveis para a sessão (nett_admin vê todas as ativas). */
+/** Empresas visíveis para a sessão (administrador e gestor da consultoria veem todas as ativas). */
 export async function listAccessibleCompanies(db: Db, session: Session) {
-  if (session.realmRoles.includes('nett_admin')) {
+  if (session.realmRoles.includes('nett_admin') || session.realmRoles.includes('nett_manager')) {
     const rows = await db.select({ id: companies.id, legalName: companies.legalName }).from(companies).where(eq(companies.status, 'active'));
     return rows.map((r) => ({ ...r, role: 'company_admin' as const }));
   }

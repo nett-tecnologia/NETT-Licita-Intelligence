@@ -9,7 +9,7 @@
 import { and, asc, desc, eq, gte, inArray, lte, sql, type SQL } from 'drizzle-orm';
 import type { OpportunityListQuery, OpportunityView } from '@/contracts/api';
 import type { Db } from '../../db';
-import { documents, opportunities, opportunityItems, opportunitySearch, sources } from '../../db/schema';
+import { documents, opportunities, opportunityItems, opportunitySearch, opportunityTrackings, sources } from '../../db/schema';
 import { decodeCursor, encodeCursor, InvalidCursor } from './cursor';
 import { searchTokens } from './search-index';
 import { effectiveStatus, effectiveStatusCondition } from './status';
@@ -97,8 +97,22 @@ const sortKey = {
   close_asc: sql<string>`coalesce(${opportunities.proposalsCloseAt}, 'infinity'::timestamptz)`,
 } as const;
 
-export async function listOpportunities(db: Db, q: OpportunityListQuery, now = new Date()) {
+/**
+ * Escopo de leitura de oportunidades: null = catálogo inteiro (consultoria, empresas self_service); lista de
+ * empresas = só o que está no pipeline delas (usuário de cliente da consultoria não acessa o Radar).
+ */
+export type OpportunityScope = string[] | null;
+const inScope = (scope: OpportunityScope): SQL | undefined =>
+  scope === null
+    ? undefined
+    : scope.length === 0
+      ? sql`false`
+      : sql`exists (select 1 from ${opportunityTrackings} where ${opportunityTrackings.opportunityId} = ${opportunities.id} and ${opportunityTrackings.discardedAt} is null and ${inArray(opportunityTrackings.companyId, scope)})`;
+
+export async function listOpportunities(db: Db, q: OpportunityListQuery, now = new Date(), scope: OpportunityScope = null) {
   const where = opportunityFilters(q, now);
+  const sc = inScope(scope);
+  if (sc) where.push(sc);
   if (q.cursor) {
     const c = decodeCursor(q.cursor, q.sort);
     const k = q.sort === 'published_desc' ? sql`${c.k ?? EPOCH_ISO}::timestamptz` : sql`coalesce(${c.k}::timestamptz, 'infinity'::timestamptz)`;
@@ -127,18 +141,18 @@ export async function listOpportunities(db: Db, q: OpportunityListQuery, now = n
   };
 }
 
-export async function getOpportunity(db: Db, id: string, now = new Date()): Promise<OpportunityView | null> {
+export async function getOpportunity(db: Db, id: string, now = new Date(), scope: OpportunityScope = null): Promise<OpportunityView | null> {
   const [r] = await db
     .select({ o: opportunities, sourceKey: sources.key })
     .from(opportunities)
     .innerJoin(sources, eq(sources.id, opportunities.primarySourceId))
-    .where(eq(opportunities.id, id))
+    .where(and(eq(opportunities.id, id), inScope(scope)))
     .limit(1);
   return r ? toOpportunityView(r.o, r.sourceKey, now) : null;
 }
 
-export async function opportunityExists(db: Db, id: string): Promise<boolean> {
-  const [r] = await db.select({ id: opportunities.id }).from(opportunities).where(eq(opportunities.id, id)).limit(1);
+export async function opportunityExists(db: Db, id: string, scope: OpportunityScope = null): Promise<boolean> {
+  const [r] = await db.select({ id: opportunities.id }).from(opportunities).where(and(eq(opportunities.id, id), inScope(scope))).limit(1);
   return Boolean(r);
 }
 

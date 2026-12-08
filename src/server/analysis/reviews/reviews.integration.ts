@@ -179,7 +179,7 @@ test('assertBidDecisionAuthorizes: só parecer aprovado, da empresa e da oportun
 
 /* ------------------- rota (handlers exportados) com autorização real ------------------- */
 
-const sessionOf = (userId: string): Session => ({ id: `sess-${userId}`, user: { id: userId, email: 'x@exemplo.test', name: 'X' }, realmRoles: [], expiresAt: new Date(Date.now() + 3_600_000) });
+const sessionOf = (userId: string): Session => ({ id: `sess-${userId}`, user: { id: userId, email: 'x@exemplo.test', name: 'X' }, realmRoles: ['nett_consultant' as const], permissions: [], expiresAt: new Date(Date.now() + 3_600_000) });
 const handlersFor = (userId: string | null) =>
   reviewsHandlers({
     db: () => db,

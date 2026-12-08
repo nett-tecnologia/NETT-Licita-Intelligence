@@ -12,3 +12,4 @@ export * from './company';
 export * from './metrics';
 export * from './jobs';
 export * from './audit';
+export * from './consultancy';

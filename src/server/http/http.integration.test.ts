@@ -36,7 +36,7 @@ test('audit_events: grava, sanitiza e é somente inclusão', async () => {
 test('authz negada gera evento authz.denied com motivo', async () => {
   const { userId } = await upsertUser(db, { email: `audit-${run}@x.test`, name: 'A', globalRole: 'nett_consultant', password: 'senha-de-teste-longa' });
   const u = { id: userId, email: `audit-${run}@x.test`, name: 'A' };
-  const session = { id: 'x', user: { id: u.id, email: u.email, name: u.name }, realmRoles: [], expiresAt: new Date() };
+  const session = { id: 'x', user: { id: u.id, email: u.email, name: u.name }, realmRoles: ['nett_consultant' as const], permissions: [], expiresAt: new Date() };
   await assert.rejects(authorizeCompany(db, session, '00000000-0000-4000-8000-000000000000', 'viewer'));
   await assert.rejects(authorizeCompany(db, session, 'lixo', 'viewer'));
   const rows = await db.select().from(s.auditEvents).where(and(eq(s.auditEvents.actorUserId, u.id), eq(s.auditEvents.action, 'authz.denied')));

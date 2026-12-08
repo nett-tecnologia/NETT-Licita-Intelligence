@@ -5,7 +5,8 @@ import type { EmpresaAcessivel } from './empresa-atual';
 
 export type SessaoCliente = {
   usuario: { nome: string; email: string };
-  papeisGlobais: Array<'nett_admin' | 'nett_consultant'>;
+  papeisGlobais: Array<'nett_admin' | 'nett_manager' | 'nett_consultant' | 'client'>;
+  permissoes: Array<'finance' | 'users'>;
   empresas: EmpresaAcessivel[];
   empresaAtual: EmpresaAcessivel | null;
 };

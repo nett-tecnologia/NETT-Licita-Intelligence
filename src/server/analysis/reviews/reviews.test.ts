@@ -54,7 +54,7 @@ import type { Db } from '../../db';
 import { MAX_BODY, reviewsHandlers } from './handlers';
 import { decodeCursor, encodeCursor, ReviewError } from './service';
 
-const session: Session = { id: 's', user: { id: id, email: 'c@exemplo.test', name: 'C' }, realmRoles: [], expiresAt: new Date() };
+const session: Session = { id: 's', user: { id: id, email: 'c@exemplo.test', name: 'C' }, realmRoles: ['nett_consultant' as const], permissions: [], expiresAt: new Date() };
 const noDb = () => {
   throw new Error('o banco não deveria ser tocado');
 };

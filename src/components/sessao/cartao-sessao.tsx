@@ -21,7 +21,7 @@ export function CartaoSessao() {
         <div className="min-w-0">
           <p className="truncate text-sm font-medium text-nett-text">{usuario.nome || usuario.email}</p>
           <p className="truncate text-xs text-nett-text-muted">
-            {papeisGlobais.includes('nett_admin') ? 'Administrador Nett' : papeisGlobais.includes('nett_consultant') ? 'Consultor Nett' : usuario.email}
+            {rotuloPapel(papeisGlobais, empresas.length)}
           </p>
         </div>
       </div>
@@ -78,4 +78,11 @@ export function CartaoSessao() {
       </form>
     </div>
   );
+}
+
+function rotuloPapel(papeis: string[], nEmpresas: number) {
+  if (papeis.includes('nett_admin')) return 'Administrador da consultoria';
+  if (papeis.includes('nett_manager')) return 'Gestor da consultoria';
+  if (papeis.includes('nett_consultant')) return nEmpresas === 1 ? 'Analista de licitações · 1 cliente' : `Analista de licitações · ${nEmpresas} clientes`;
+  return 'Cliente';
 }

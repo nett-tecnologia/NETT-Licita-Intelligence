@@ -12,7 +12,8 @@ import { recordAudit } from '../audit';
 import type { CompanyRole } from '../auth/guard';
 import type { Session } from '../auth/session';
 import type { Db } from '../db';
-import { opportunities, opportunityTrackings, sources } from '../db/schema';
+import { commissions, matchScores, opportunities, opportunityTrackings, searchProfiles, sources } from '../db/schema';
+import { syncCommission } from '../consultancy/commissions';
 import { badRequest, HttpError, notFound, unprocessable } from '../http/errors';
 import { requestContext } from '../http/request';
 import { toOpportunityView } from '../sources/read/opportunities';
@@ -48,7 +49,8 @@ function parse<T>(schema: { safeParse: (v: unknown) => { success: true; data: T 
 const base = (t: Row) => ({
   id: t.id, companyId: t.companyId, opportunityId: t.opportunityId, stage: t.stage, assignedConsultantId: t.assignedConsultantId,
   proposalValue: t.proposalValue, outcome: t.outcome, bidDecisionReviewId: t.bidDecisionReviewId, notes: t.notes,
-  discardedAt: t.discardedAt?.toISOString() ?? null, createdAt: t.createdAt.toISOString(), updatedAt: (t.updatedAt ?? t.createdAt).toISOString(),
+  discardedAt: t.discardedAt?.toISOString() ?? null, addedByUserId: t.addedByUserId, origin: t.origin, searchProfileId: t.searchProfileId,
+  matchScoreAtAdd: t.matchScoreAtAdd, searchSnapshot: t.searchSnapshot, createdAt: t.createdAt.toISOString(), updatedAt: (t.updatedAt ?? t.createdAt).toISOString(),
 });
 
 async function load(db: Db, companyId: string, id: string, now: Date): Promise<TrackingView | null> {
@@ -103,6 +105,17 @@ export function trackingsHandlers(deps: TrackingsDeps) {
         .where(input.opportunityId ? eq(opportunities.id, input.opportunityId) : eq(opportunities.canonicalKey, input.canonicalKey!))
         .limit(1);
       if (!opp) throw notFound('Oportunidade não encontrada na base. Aguarde a próxima sincronização do PNCP.');
+      // Rastreabilidade: perfil de busca precisa ser DESTA empresa; nota e parâmetros vêm do banco, não do cliente HTTP.
+      let trace: { searchProfileId: string | null; matchScoreAtAdd: number | null; searchSnapshot: Record<string, unknown> | null } = { searchProfileId: null, matchScoreAtAdd: null, searchSnapshot: null };
+      if (input.searchProfileId) {
+        const [p] = await db.select().from(searchProfiles).where(and(eq(searchProfiles.id, input.searchProfileId), eq(searchProfiles.companyId, companyId))).limit(1);
+        if (!p) throw unprocessable('Perfil de busca não pertence a esta empresa.', [{ path: 'searchProfileId', message: 'inválido' }]);
+        const [m] = await db.select({ score: matchScores.score }).from(matchScores).where(and(eq(matchScores.searchProfileId, p.id), eq(matchScores.opportunityId, opp.id))).limit(1);
+        trace = {
+          searchProfileId: p.id, matchScoreAtAdd: m?.score ?? null,
+          searchSnapshot: { name: p.name, includeTerms: p.includeTerms, excludeTerms: p.excludeTerms, ufs: p.ufs, cities: p.cities, modalityCodes: p.modalityCodes, minValue: p.minValue, maxValue: p.maxValue, segments: p.segments, cnaeCodes: p.cnaeCodes, minScore: p.minScore },
+        };
+      }
       const t = now();
       const id = await db.transaction(async (tx) => {
         const [existing] = await tx.select().from(opportunityTrackings).where(and(eq(opportunityTrackings.companyId, companyId), eq(opportunityTrackings.opportunityId, opp.id))).for('update');
@@ -112,12 +125,16 @@ export function trackingsHandlers(deps: TrackingsDeps) {
           await tx.update(opportunityTrackings).set({ discardedAt, updatedAt: t }).where(eq(opportunityTrackings.id, existing.id));
           trackingId = existing.id;
         } else {
-          [{ id: trackingId }] = await tx.insert(opportunityTrackings).values({ companyId, opportunityId: opp.id, stage: input.stage, discardedAt }).returning({ id: opportunityTrackings.id });
+          // Duplicidade: (empresa, oportunidade) é única; incluir de novo reativa o mesmo acompanhamento.
+          [{ id: trackingId }] = await tx
+            .insert(opportunityTrackings)
+            .values({ companyId, opportunityId: opp.id, stage: input.stage, discardedAt, addedByUserId: session.user.id, origin: input.origin, ...trace })
+            .returning({ id: opportunityTrackings.id });
         }
         await recordAudit(tx, {
           action: input.discarded ? 'tracking.discarded' : existing ? 'tracking.restored' : 'tracking.created',
           outcome: 'success', actorUserId: session.user.id, companyId, entityType: 'opportunity_tracking', entityId: trackingId, ...requestContext(request),
-          metadata: { opportunityId: opp.id, stage: existing?.stage ?? input.stage },
+          metadata: { opportunityId: opp.id, stage: existing?.stage ?? input.stage, origin: input.origin, searchProfileId: trace.searchProfileId, matchScore: trace.matchScoreAtAdd },
         });
         return trackingId;
       });
@@ -159,10 +176,17 @@ export function trackingsHandlers(deps: TrackingsDeps) {
               updatedAt: t,
             })
             .where(eq(opportunityTrackings.id, id));
+          const after = { ...cur, ...(patch.proposalValue !== undefined ? { proposalValue: patch.proposalValue } : {}), ...(patch.outcome !== undefined ? { outcome: patch.outcome } : {}) };
+          const changes: Record<string, { from: unknown; to: unknown }> = {};
+          if (stage !== cur.stage) changes.stage = { from: cur.stage, to: stage };
+          if (after.outcome !== cur.outcome) changes.outcome = { from: cur.outcome, to: after.outcome };
+          if (after.proposalValue !== cur.proposalValue) changes.proposalValue = { from: cur.proposalValue, to: after.proposalValue };
+          if (patch.discarded !== undefined && patch.discarded !== Boolean(cur.discardedAt)) changes.discarded = { from: Boolean(cur.discardedAt), to: patch.discarded };
           await recordAudit(tx, {
-            action: 'tracking.updated', outcome: 'success', actorUserId: session.user.id, companyId, entityType: 'opportunity_tracking', entityId: id, ...requestContext(request),
-            metadata: { from: cur.stage, to: stage, fields: Object.keys(patch) },
+            action: changes.outcome ? 'tracking.outcome_changed' : changes.stage ? 'tracking.moved' : 'tracking.updated', outcome: 'success', actorUserId: session.user.id, companyId, entityType: 'opportunity_tracking', entityId: id, ...requestContext(request),
+            metadata: { from: cur.stage, to: stage, fields: Object.keys(patch), changes },
           });
+          await syncCommission(tx, after, session.user.id, t);
         });
       } catch (e) {
         throw reviewToHttp(e);
@@ -175,6 +199,8 @@ export function trackingsHandlers(deps: TrackingsDeps) {
       const session = await guard(companyId, 'consultant');
       const db = deps.db();
       await db.transaction(async (tx) => {
+        const [c] = await tx.select({ id: commissions.id }).from(commissions).where(and(eq(commissions.trackingId, id), eq(commissions.companyId, companyId))).limit(1);
+        if (c) throw new HttpError('HAS_COMMISSION', 409, 'Este acompanhamento tem comissão registrada; altere o resultado em vez de excluir.');
         const [gone] = await tx.delete(opportunityTrackings).where(and(eq(opportunityTrackings.id, id), eq(opportunityTrackings.companyId, companyId))).returning({ opportunityId: opportunityTrackings.opportunityId });
         if (!gone) throw notFound('Acompanhamento não encontrado.');
         await recordAudit(tx, { action: 'tracking.removed', outcome: 'success', actorUserId: session.user.id, companyId, entityType: 'opportunity_tracking', entityId: id, ...requestContext(request), metadata: { opportunityId: gone.opportunityId } });
